@@ -1,0 +1,30 @@
+# Publishes automatically: when the Version line in QuestHighlight.toc goes up on main,
+# this adds the version tag and starts release.yml, which sends the addon to CurseForge.
+# Any other change to main does nothing.
+name: New version
+
+on:
+  push:
+    branches: [main]
+    paths: [QuestHighlight.toc]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: new-version
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag and release if the version went up
+        env:
+          BEFORE: ${{ github.event.before }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/new-version.sh

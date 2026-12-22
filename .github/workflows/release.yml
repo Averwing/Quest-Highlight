@@ -1,10 +1,8 @@
-# Sends a new version to CurseForge. It runs only when a version tag such as v1.0.2 is added.
+# Sends a version to CurseForge. Started by new-version.yml, on the version's tag.
 name: Release
 
 on:
-  push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
 
 permissions:
   contents: write
