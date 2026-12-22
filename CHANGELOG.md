@@ -1,5 +1,21 @@
 # Quest Highlight - Changelog
 
+## v1.0.3
+
+**Release name:** Quest Highlight v1.0.3
+
+### Fixed
+- Quest objects now sparkle. Items you pick up for a quest, on the ground or on racks, use the game's own sparkle effect so you don't walk past them. Before this, many of them showed nothing at all.
+- The sparkle stays on. Changing your graphics preset switches the sparkle off, so the addon turns it back on about a second later, or after combat if you are fighting.
+
+### Changed
+- Sparkles instead of outlines on quest objects. The game shows one or the other, never both, and the outline setting the addon used before was blocking the sparkle. The outline on your own character is not affected.
+
+### Known limits
+- The game decides which objects sparkle. Addons can't add the effect to an object the game doesn't mark.
+- Quest givers can sparkle too. The game uses one setting for both.
+- Sparkles need a restart to turn off. If you turn the addon off with /qh, the sparkles stay until you close and reopen the game.
+
 ## v1.0.2
 
 **Release name:** Quest Highlight v1.0.2
