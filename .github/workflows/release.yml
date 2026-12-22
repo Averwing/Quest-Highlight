@@ -1,0 +1,41 @@
+# Sends a new version to CurseForge. It runs only when a version tag such as v1.0.2 is added.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the setup
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          version=$(sed -n 's/^## Version: *//p' QuestHighlight.toc | tr -d '\r')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but QuestHighlight.toc says $version"; exit 1
+          fi
+          if ! grep -q '^## X-Curse-Project-ID: *[0-9]' QuestHighlight.toc; then
+            echo "::error::QuestHighlight.toc has no CurseForge project ID"; exit 1
+          fi
+          if [ -z "$CF_API_KEY" ]; then
+            echo "::error::The CF_API_KEY secret is missing"; exit 1
+          fi
+
+      - uses: BigWigsMods/packager@v2
+        with:
+          # List for WoW Forever only. The zip is always named QuestHighlight.zip.
+          args: -g forever -n "{package-name}:"
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
