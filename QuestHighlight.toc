@@ -2,6 +2,7 @@
 ## Title: Quest Highlight
 ## Notes: Outlines your character and quest objects, and makes quest mobs stand out.
 ## Version: 1.0.2
+## X-Curse-Project-ID: 1893027
 ## SavedVariables: QuestHighlightDB
 
 QuestHighlight.lua
