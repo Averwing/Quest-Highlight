@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Quest Highlight
-## Notes: Outlines your character and quest objects, and makes quest mobs stand out.
-## Version: 1.0.2
+## Notes: Outlines your character, makes quest objects sparkle and makes quest mobs stand out.
+## Version: 1.0.3
 ## X-Curse-Project-ID: 1893027
 ## SavedVariables: QuestHighlightDB
 

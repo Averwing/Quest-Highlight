@@ -2,31 +2,41 @@ local ADDON = ...
 local marks = {} -- "!" and glow for each nameplate frame; the game reuses these frames
 local active = {} -- which marks each unit is using right now
 
--- The game draws the outlines; addons can only switch its settings on.
+-- The game draws the outlines and sparkles; addons can only switch its settings on.
 -- min: leave the player's setting alone if it is already this high.
 -- once: switch it on one time only, so a player who turns it off keeps it off.
+-- exact: must hold this value, higher ones included.
+-- Quest objects get either an outline or a sparkle, never both. In Forever the
+-- outline does not show on them, so Outline must be 0 for the sparkle to appear.
+local SPARKLE = "outlineModeShowLootEffectWhenDisabled"
 local SETTINGS = {
   graphicsOutlineMode     = { min = 1, value = "1" }, -- outline rendering
-  Outline                 = { min = 1, value = "2" }, -- retail object outline; hidden in Forever, skipped if absent
+  Outline                 = { exact = true, value = "0" }, -- object outline; blocks the sparkle when on
+  [SPARKLE]               = { min = 1, value = "1" }, -- sparkle on quest objects
   findYourselfModeOutline = { min = 1, value = "1" }, -- outline your own character
   nameplateShowEnemies    = { min = 1, value = "1", once = true }, -- needed to mark quest mobs
   nameplateShowAll        = { min = 1, value = "1", once = true }, -- show nameplates outside combat too
 }
-local settingsPending = false
+local settingsPending = false -- true, or the name of the one setting to apply after combat
 
 local function say(msg) print("|cffffd100Quest Highlight:|r " .. msg) end
 
-local function applySettings()
+local function applySettings(only)
   if not QuestHighlightDB.enabled then return end
-  if InCombatLockdown() then settingsPending = true return end
+  if InCombatLockdown() then
+    if settingsPending ~= true then settingsPending = only or true end
+    return
+  end
   settingsPending = false
   local db = QuestHighlightDB
   for name, want in pairs(SETTINGS) do
     local current = C_CVar.GetCVar(name)
     -- a saved old value means an earlier version already switched it on
     local done = want.once and (db.applied[name] or db.old[name] ~= nil)
-    if current ~= nil then
-      if not done and (tonumber(current) or 0) < want.min then
+    if current ~= nil and (not only or only == name) then
+      local wrong
+      if want.exact then wrong = current ~= want.value else wrong = (tonumber(current) or 0) < want.min end
+      if not done and wrong then
         if db.old[name] == nil then db.old[name] = current end
         C_CVar.SetCVar(name, want.value)
       end
@@ -141,6 +151,10 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
+Version 1.0.3
+- Fixed: quest objects on the ground or on racks now sparkle (when the game marks them)
+- Changed: no longer uses the object outline setting, which was blocking the sparkle
+
 Version 1.0.2
 - New: quest mobs get a yellow glow around their health bar, along with the "!"
 - Fixed: nameplates you hide now stay hidden after you log out or /reload
@@ -154,13 +168,7 @@ Version 1.0.1
 - Fixed: no longer turns nameplates back on after every fight if you hid them
 - Fixed: no longer lowers your outline quality from High
 
-Version 1.0.0
-- Keeps the outline on your character switched on
-- Turns on the game's outlines for quest objects
-- Shows a yellow "!" above quest mobs
-- Quest mob markers work in dungeons and raids, with their own on/off option
-- /qh and /qh dungeon commands
-- New: this settings page with version number and changelog]]
+Older versions are listed in CHANGELOG.md in the addon folder.]]
 
 local function buildPanel()
   local panel = CreateFrame("Frame")
@@ -203,7 +211,7 @@ end
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE" }) do
+  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE" }) do
   f:RegisterEvent(e)
 end
 
@@ -221,6 +229,12 @@ f:SetScript("OnEvent", function(_, event, arg, isReload)
     C_Timer.After(0.3, function() update(arg) end)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     clear(arg)
+  elseif event == "CVAR_UPDATE" then
+    -- choosing a graphics preset switches the sparkle off again
+    local name = type(arg) == "string" and arg:lower()
+    if name == "graphicsquality" or name == "raidgraphicsquality" or name == SPARKLE:lower() then
+      C_Timer.After(1, function() applySettings(SPARKLE) end)
+    end
   elseif event == "QUEST_LOG_UPDATE" then
     queueUpdateAll()
   elseif event == "PLAYER_ENTERING_WORLD" then
@@ -228,7 +242,7 @@ f:SetScript("OnEvent", function(_, event, arg, isReload)
     if arg or isReload then applySettings() end
     updateAll()
   else -- PLAYER_REGEN_ENABLED
-    if settingsPending then applySettings() end
+    if settingsPending then applySettings(settingsPending ~= true and settingsPending or nil) end
     updateAll()
   end
 end)
@@ -245,5 +259,5 @@ SlashCmdList.QUESTHIGHLIGHT = function(msg)
   QuestHighlightDB.enabled = not QuestHighlightDB.enabled
   if QuestHighlightDB.enabled then applySettings() else restoreSettings() end
   updateAll()
-  say(QuestHighlightDB.enabled and "on" or "off")
+  say(QuestHighlightDB.enabled and "on" or "off. Restart the game to clear the quest object sparkles.")
 end
