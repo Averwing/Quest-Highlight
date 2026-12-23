@@ -324,7 +324,7 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
-Version 1.1.0
+Version 1.0.4
 - New: pick a highlight style for quest mobs: Glow, Brackets or Arrows
 - New: pick a highlight color
 - New: quest items in your bags glow too

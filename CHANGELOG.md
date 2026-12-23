@@ -1,8 +1,8 @@
 # Quest Highlight - Changelog
 
-## v1.1.0
+## v1.0.4
 
-**Release name:** Quest Highlight v1.1.0
+**Release name:** Quest Highlight v1.0.4
 
 ### New
 - Pick your highlight style. Quest mobs can have the soft glow, brackets around the health bar, or bouncing arrows above their name. Glow is still the default, and the settings page shows a preview.
