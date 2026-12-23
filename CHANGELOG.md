@@ -1,5 +1,21 @@
 # Quest Highlight - Changelog
 
+## v1.0.2
+
+**Release name:** Quest Highlight v1.0.2
+
+### New
+- Quest mobs now glow. Any mob you need for a quest gets a soft yellow glow around its health bar, along with the "!" above it, so it's easier to pick out in a crowd. Both disappear shortly after you finish that objective or drop the quest.
+
+### Fixed
+- Hidden nameplates stay hidden. If you turn enemy nameplates off, the addon no longer switches them back on when you log in or /reload. Want them back? Turn the addon off and on again with /qh.
+- Safer "!" markers. The "!" is now attached to a different part of the nameplate, to avoid errors in World of Warcraft: Forever. It should look the same as before.
+- Clearer notes in the game. The changelog on the settings page now mentions that v1.0.1 turned on "always show nameplates", which is why you may have seen more of them.
+
+### Known limits
+- The glow goes around the mob's health bar, not its body. Addons can only switch on body outlines that the game draws itself.
+- Quest mobs need a visible nameplate. If you hide enemy nameplates, the glow and the "!" are hidden too.
+
 ## v1.0.1
 
 **Release name:** Quest Highlight v1.0.1
