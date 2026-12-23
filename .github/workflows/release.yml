@@ -37,7 +37,8 @@ jobs:
       - uses: BigWigsMods/packager@v2
         with:
           # List for WoW Forever only. The zip is always named QuestHighlight.zip.
-          args: -g forever -n "{package-name}:"
+          args: -g forever -n "{package-name}:Quest Highlight {project-version}"
         env:
+          skip_invalid: "true" # keeps the spaces in the release name
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
