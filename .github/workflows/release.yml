@@ -30,6 +30,10 @@ jobs:
             echo "::error::The CF_API_KEY secret is missing"; exit 1
           fi
 
+      # CurseForge gets only this version's notes. The full CHANGELOG.md stays in the zip.
+      - name: Pick out the notes for this version
+        run: bash .github/release-notes.sh "${GITHUB_REF_NAME#v}" > .github/RELEASE_NOTES.md
+
       - uses: BigWigsMods/packager@v2
         with:
           # List for WoW Forever only. The zip is always named QuestHighlight.zip.

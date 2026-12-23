@@ -1,7 +1,7 @@
 package-as: QuestHighlight
 
 manual-changelog:
-  filename: CHANGELOG.md
+  filename: .github/RELEASE_NOTES.md
   markup-type: markdown
 
 ignore:
