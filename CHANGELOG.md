@@ -1,5 +1,22 @@
 # Quest Highlight - Changelog
 
+## v1.1.0
+
+**Release name:** Quest Highlight v1.1.0
+
+### New
+- Pick your highlight style. Quest mobs can have the soft glow, brackets around the health bar, or bouncing arrows above their name. Glow is still the default, and the settings page shows a preview.
+- Pick your color. Choose gold, green, blue, purple, orange or white for the highlights.
+- Quest items in your bags glow. They use the same color as your mob highlight, and you can turn this off on the settings page.
+- Quest mobs can call out to you. Tick the option on the settings page and a quest mob shows a small "Over here!" speech bubble for a few seconds when it comes into view. It starts switched off, only one mob talks at a time, and they stay quiet in combat.
+
+### Changed
+- A new "!" of our own. The marker above quest mobs is now our own design instead of the game's icon, so it can match your color.
+
+### Known limits
+- Styles and colors are for mobs and bags. Quest objects lying in the world still use the game's own sparkle, because addons can't draw on them.
+- The bag glow works with the game's own bags. Addons that replace your bags may not show it.
+
 ## v1.0.3
 
 **Release name:** Quest Highlight v1.0.3
