@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Quest Highlight
+## Notes: Outlines your character and quest objects, and marks quest mobs.
+## Version: 1.0.1
+## SavedVariables: QuestHighlightDB
+
+QuestHighlight.lua
