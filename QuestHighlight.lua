@@ -59,13 +59,19 @@ end
 
 local function secret(v) return issecretvalue and issecretvalue(v) end
 
+-- Forever characters have a surname, which UnitName gives separately.
+local function isMe(name)
+  local first, last = UnitName("player")
+  return name == first or (last and last ~= "" and name:gsub("%-", " ") == first .. " " .. last)
+end
+
 -- Reads a mob's tooltip: the first unfinished objective of the player, and of a group member.
 -- In a group, a line with a member's name comes before that member's objectives.
 local function readObjectives(unit)
   local found = {}
   local data = C_TooltipInfo and C_TooltipInfo.GetUnit(unit)
   if not data or not data.lines then return found end
-  local types, me, own = Enum.TooltipDataLineType, UnitName("player"), true
+  local types, own = Enum.TooltipDataLineType, true
   for _, line in ipairs(data.lines) do
     local text = line.leftText
     if type(text) ~= "string" or secret(text) then text = "" end
@@ -74,7 +80,7 @@ local function readObjectives(unit)
     elseif line.type == types.QuestTitle then
       own = true
     elseif line.type == types.QuestPlayer then
-      own = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$") == me
+      own = isMe(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$"))
     elseif line.type == types.QuestObjective then
       local have, need = text:match("(%d+)%s*/%s*(%d+)")
       local percent = text:match("%d+%%")
@@ -90,20 +96,117 @@ local function readObjectives(unit)
   return found
 end
 
+-- Group sharing. The game only tells an addon about its own player's quests, so everyone in the
+-- group with Quest Highlight tells the others which kinds of mob they need, as "creature:progress".
+local PREFIX = "QuestHighlight"
+local needs, friends = {}, {} -- [creature] = progress; friends[player] = the same for them
+local unsent, sayHello, sendQueued, lastSend = {}, false, false, nil
+local groupSize = 0
+local creatures = {} -- [unit] = creature number, kept because the game hides it at times
+
+local function creatureOf(unit)
+  if creatures[unit] then return creatures[unit] end
+  local guid = UnitGUID(unit)
+  if type(guid) ~= "string" or secret(guid) then return end -- hidden in dungeons and raids
+  local kind, id = guid:match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+  if kind == "Creature" or kind == "Vehicle" then creatures[unit] = id end
+  return creatures[unit]
+end
+
+local function sendNeeds()
+  sendQueued = false
+  if not IsInGroup() then return end
+  local head = UnitGUID("player") .. " "
+  local function send(text, ids)
+    local channel = IsInGroup(2) and "INSTANCE_CHAT" or IsInRaid() and "RAID" or "PARTY"
+    lastSend = C_ChatInfo.SendAddonMessage(PREFIX, head .. text, channel)
+    if lastSend ~= 0 then return end -- blocked for now; stays unsent until the next change
+    for _, id in ipairs(ids) do unsent[id] = nil end
+    sayHello = false
+  end
+  local text, ids = "", {}
+  for id in pairs(unsent) do
+    local piece = id .. ":" .. (needs[id] or "-") .. ";"
+    if #head + #text + #piece > 250 then
+      send(text, ids)
+      text, ids = "", {}
+    end
+    text = text .. piece
+    ids[#ids + 1] = id
+  end
+  if text ~= "" or sayHello then send(text, ids) end
+end
+
+local function queueSend(delay)
+  if sendQueued or not IsInGroup() then return end
+  sendQueued = true
+  C_Timer.After(delay or 1, sendNeeds)
+end
+
+local function setNeed(id, count)
+  if needs[id] == count then return end
+  needs[id] = count
+  unsent[id] = true
+  queueSend()
+end
+
+-- a quest ended: start over, and the mobs around us fill the list again
+local function forgetNeeds()
+  for id in pairs(needs) do setNeed(id, nil) end
+end
+
+local function sendEverything()
+  for id in pairs(needs) do unsent[id] = true end
+  sayHello = true
+  queueSend(2)
+end
+
+local function groupChanged()
+  local size = IsInGroup() and GetNumGroupMembers() or 0
+  if size == groupSize then return end
+  groupSize, friends = size, {}
+  if size > 0 then sendEverything() end
+end
+
+-- true when something changed
+local function receiveNeeds(prefix, message)
+  if secret(prefix) or prefix ~= PREFIX or type(message) ~= "string" or secret(message) then return end
+  local who, text = message:match("^(%S+) (.*)$")
+  if not who or who == UnitGUID("player") then return end
+  if text == "?" then sendEverything() return end
+  friends[who] = friends[who] or {}
+  for id, count in text:gmatch("(%d+):([%d/%%%-]*);") do
+    friends[who][id] = count ~= "-" and count:sub(1, 9) or nil
+  end
+  return true
+end
+
+local function friendNeed(id)
+  for _, list in pairs(friends) do
+    if id and list[id] then return list[id] end
+  end
+end
+
 -- Returns "mine" or "group" for a mob to mark, and its progress such as "3/8".
 local function questUnit(unit)
   if UnitIsPlayer(unit) then return end
-  local db, grouped, related = QuestHighlightDB, IsInGroup(), nil
+  local related
   if C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest then
     related = C_QuestLog.UnitIsRelatedToActiveQuest(unit)
     if secret(related) then related = nil end
   end
-  if related == false and not (grouped and db.group) then return end
   -- a hidden tooltip must not stop a mob the game says is ours from being marked
   local ok, found = pcall(readObjectives, unit)
   if not ok then found = {} end
-  if found.mine or (related and not (found.mineSeen and found.group)) then return "mine", found.mine end
-  if found.group and grouped and db.group then return "group", found.group end
+  local id = creatureOf(unit)
+  if id then setNeed(id, found.mine or (related and not found.mineSeen and "" or nil)) end
+  -- done with the listed part: still ours if the game says so, unless a friend needs it
+  local mine = found.mine or (related and not (found.mineSeen and (found.group or friendNeed(id))))
+  if mine then return "mine", found.mine end
+  if QuestHighlightDB.group and IsInGroup() then
+    local count = found.group or friendNeed(id)
+    if count then return "group", count end
+  end
 end
 
 -- Our own highlight designs. The pictures in Art are grey so they can take any color.
@@ -419,14 +522,21 @@ local function questLog()
 end
 
 local function checkFinished()
-  local now, finished = {}, {}
+  local now, finished, ended = {}, {}, false
   for _, info in ipairs(questLog()) do
     local done = C_QuestLog.IsComplete(info.questID) and true or false
     now[info.questID] = done
     -- only a quest seen unfinished before counts, so new and old ones stay quiet
     if done and questState[info.questID] == false then finished[#finished + 1] = info.title end
   end
+  for id, done in pairs(questState) do
+    if not done and now[id] ~= false then ended = true end
+  end
   questState = now
+  if ended then
+    forgetNeeds()
+    updateAll()
+  end
   if #finished > 0 and QuestHighlightDB.enabled and GetTime() >= quietUntil then
     announce(table.concat(finished, ", "))
   end
@@ -446,6 +556,7 @@ Version 1.0.5
 - New: your progress, like 3/8, next to the "!"
 - New: "Job's done!" when you finish everything for a quest
 - New: group help, marks mobs your group still needs in a second color
+- New: /qh check, tells you what the game says about your target
 - New: size slider for the markers
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
@@ -643,11 +754,12 @@ end
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE" }) do
+  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE",
+  "GROUP_ROSTER_UPDATE", "CHAT_MSG_ADDON" }) do
   f:RegisterEvent(e)
 end
 
-f:SetScript("OnEvent", function(_, event, arg, isReload)
+f:SetScript("OnEvent", function(_, event, arg, arg2)
   if event == "ADDON_LOADED" then
     if arg ~= ADDON then return end
     QuestHighlightDB = QuestHighlightDB or { enabled = true, old = {} }
@@ -655,22 +767,30 @@ f:SetScript("OnEvent", function(_, event, arg, isReload)
     db.applied = db.applied or {}
     local defaults = {
       style = "glow", color = "gold", size = 1, minimapAngle = 200,
-      bags = true, counts = true, minimap = true, doneText = true, doneSound = true, -- callouts and group start off
+      bags = true, counts = true, minimap = true, doneText = true, doneSound = true, group = true, -- callouts start off
     }
     for key, value in pairs(defaults) do
       if db[key] == nil then db[key] = value end
     end
+    C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
     hookBags()
     buildPanel()
     updateButton()
   elseif not QuestHighlightDB then
     return
   elseif event == "NAME_PLATE_UNIT_ADDED" then
+    creatures[arg] = nil
     update(arg)
     -- unit details can arrive slightly after the nameplate does
     C_Timer.After(0.3, function() update(arg) end)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     clear(arg)
+    creatures[arg] = nil
+  elseif event == "CHAT_MSG_ADDON" then
+    if receiveNeeds(arg, arg2) then queueUpdateAll() end
+  elseif event == "GROUP_ROSTER_UPDATE" then
+    groupChanged()
+    queueUpdateAll()
   elseif event == "CVAR_UPDATE" then
     -- choosing a graphics preset switches the sparkle off again
     local name = type(arg) == "string" and arg:lower()
@@ -681,14 +801,51 @@ f:SetScript("OnEvent", function(_, event, arg, isReload)
     queueUpdateAll()
   elseif event == "PLAYER_ENTERING_WORLD" then
     -- only at login or /reload, so changes made while playing are respected
-    if arg or isReload then applySettings() end
+    if arg or arg2 then applySettings() end
     quietUntil = GetTime() + LOGIN_QUIET
+    groupChanged()
+    if IsInGroup() and (arg or arg2) then -- after a /reload the others' lists are gone here: ask again
+      C_Timer.After(3, function()
+        if not IsInGroup() then return end
+        C_ChatInfo.SendAddonMessage(PREFIX, UnitGUID("player") .. " ?", IsInRaid() and "RAID" or "PARTY")
+      end)
+    end
     updateAll()
   else -- PLAYER_REGEN_ENABLED
     if settingsPending then applySettings(settingsPending ~= true and settingsPending or nil) end
     updateAll()
+    if next(unsent) then queueSend() end
   end
 end)
+
+-- /qh check: what the game tells us about the target, for working out why a mob isn't marked
+local function check()
+  local db = QuestHighlightDB
+  local function yes(v) return secret(v) and "hidden by the game" or v and "yes" or "no" end
+  say("check, v" .. (C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"))
+  print("  Highlights on: " .. yes(db.enabled) .. "   In a dungeon or raid: " .. yes(IsInInstance())
+    .. "   Marks in dungeons: " .. yes(db.dungeons ~= false))
+  local others = 0
+  for _ in pairs(friends) do others = others + 1 end
+  print("  In a group: " .. yes(IsInGroup()) .. "   Group help: " .. yes(db.group)
+    .. "   Others with Quest Highlight: " .. others
+    .. "   Sharing: " .. (lastSend == nil and "nothing sent yet" or lastSend == 0 and "works" or "blocked (" .. lastSend .. ")"))
+  if not UnitExists("target") then print("  Target a mob first, then type /qh check again.") return end
+  local ok, related = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, "target")
+  print("  Game says it's for your quest: " .. (ok and yes(related) or "error")
+    .. "   Mob number: " .. (creatureOf("target") or "hidden by the game"))
+  creatures.target = nil
+  local lines, hidden = 0, 0
+  local got, data = pcall(C_TooltipInfo.GetUnit, "target")
+  for _, line in ipairs(got and data and data.lines or {}) do
+    if secret(line.type) or secret(line.leftText) then hidden = hidden + 1
+    elseif line.type == Enum.TooltipDataLineType.QuestObjective then lines = lines + 1 end
+  end
+  print("  Quest lines on it: " .. lines .. "   Hidden lines: " .. hidden)
+  local fine, kind = pcall(questUnit, "target")
+  creatures.target = nil
+  print("  Result: " .. (not fine and "error" or kind == "mine" and "yours" or kind == "group" and "your group's" or "not marked"))
+end
 
 SLASH_QUESTHIGHLIGHT1 = "/qh"
 SlashCmdList.QUESTHIGHLIGHT = function(msg)
@@ -698,6 +855,7 @@ SlashCmdList.QUESTHIGHLIGHT = function(msg)
     say("quest mob markers in dungeons and raids: " .. (QuestHighlightDB.dungeons and "on" or "off"))
     return
   end
+  if (msg or ""):lower():match("^%s*check%s*$") then return check() end
   if (msg or ""):lower():match("^%s*options?%s*$") then return openPanel() end
   if InCombatLockdown() then say("try again after combat.") return end
   QuestHighlightDB.enabled = not QuestHighlightDB.enabled

@@ -8,16 +8,16 @@
 - Minimap button. Point at it to see your quests in this zone and what's left to do. Left-click opens the settings, right-click turns the highlights on or off, and you can drag it around the minimap or hide it.
 - Kill counts on mobs. Your progress, like 3/8, now shows next to the "!" on quest mobs. You can turn it off on the settings page.
 - "Job's done!" When you finish everything for a quest, a short message shows its name and you hear the peon's "Work complete". The message and the sound each have their own on/off option.
-- Group help. Turn it on to also mark mobs that someone in your group still needs, in a second color. It starts switched off.
+- Group help. Mobs that someone in your group still needs are marked too, in a second color. If you don't have the same quest, both of you need Quest Highlight v1.0.5 or newer, and your group member has to have been near that kind of mob first. You can turn it off on the settings page.
 - Size slider. Make the "!", arrows, kill counts and speech bubbles smaller or bigger.
-- New command. /qh options opens the settings page.
+- New commands. /qh options opens the settings page, and /qh check tells you what the game says about the mob you have targeted.
 
 ### Fixed
 - The right version number. The settings page showed v1.1.0 for the last update, which was really v1.0.4.
 
 ### Known limits
-- Kill counts and group help rely on the mob's tooltip. The game can hide those details in some dungeons and raids. Your own quest mobs are still marked when the game allows it.
-- Group help may only work for quests that you and your group member both have.
+- In dungeons and raids the game hides which mob is which from addons. Group help and kill counts mostly won't show there. Your own quest mobs are still marked when the game says they're for your quest.
+- Some quest items come from objects on the ground or only from bosses, so ordinary mobs in a dungeon may not be marked.
 
 ## v1.0.4
 
