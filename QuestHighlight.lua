@@ -555,7 +555,7 @@ Version 1.0.5
 - New: minimap button, with your quests in this zone when you point at it
 - New: your progress, like 3/8, next to the "!"
 - New: "Job's done!" when you finish everything for a quest
-- New: group help, marks mobs your group still needs in a second color
+- New: group help (Beta, starts off), marks mobs your group still needs
 - New: /qh check, tells you what the game says about your target
 - New: size slider for the markers
 
@@ -627,7 +627,7 @@ local function buildPanel()
   box(14, -76, "Mark mobs in dungeons and raids", function() return QuestHighlightDB.dungeons ~= false end,
     function() SlashCmdList.QUESTHIGHLIGHT("dungeon") end)
   option(14, -106, "Show progress, like 3/8", "counts")
-  option(14, -136, "Mark mobs my group needs", "group")
+  option(14, -136, "Mark mobs my group needs (Beta)", "group")
   option(14, -166, "Glow on quest items in bags", "bags")
   option(310, -46, "Minimap button", "minimap", function() updateButton() end)
   option(310, -76, "Show \"Job's done!\" for finished quests", "doneText", function(on)
@@ -767,7 +767,7 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
     db.applied = db.applied or {}
     local defaults = {
       style = "glow", color = "gold", size = 1, minimapAngle = 200,
-      bags = true, counts = true, minimap = true, doneText = true, doneSound = true, group = true, -- callouts start off
+      bags = true, counts = true, minimap = true, doneText = true, doneSound = true, -- callouts and group start off
     }
     for key, value in pairs(defaults) do
       if db[key] == nil then db[key] = value end

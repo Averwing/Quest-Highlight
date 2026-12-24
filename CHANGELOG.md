@@ -8,7 +8,7 @@
 - Minimap button. Point at it to see your quests in this zone and what's left to do. Left-click opens the settings, right-click turns the highlights on or off, and you can drag it around the minimap or hide it.
 - Kill counts on mobs. Your progress, like 3/8, now shows next to the "!" on quest mobs. You can turn it off on the settings page.
 - "Job's done!" When you finish everything for a quest, a short message shows its name and you hear the peon's "Work complete". The message and the sound each have their own on/off option.
-- Group help. Mobs that someone in your group still needs are marked too, in a second color. If you don't have the same quest, both of you need Quest Highlight v1.0.5 or newer, and your group member has to have been near that kind of mob first. You can turn it off on the settings page.
+- Group help (Beta). Turn it on in the settings to also mark mobs that someone in your group still needs, in a second color. If you don't have the same quest, both of you need Quest Highlight v1.0.5 or newer, and your group member has to have been near that kind of mob first. It starts switched off and hasn't been tested with a real group yet, so please leave a comment if something looks wrong.
 - Size slider. Make the "!", arrows, kill counts and speech bubbles smaller or bigger.
 - New commands. /qh options opens the settings page, and /qh check tells you what the game says about the mob you have targeted.
 
