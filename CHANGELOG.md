@@ -1,5 +1,24 @@
 # Quest Highlight - Changelog
 
+## v1.0.5
+
+**Release name:** Quest Highlight v1.0.5
+
+### New
+- Minimap button. Point at it to see your quests in this zone and what's left to do. Left-click opens the settings, right-click turns the highlights on or off, and you can drag it around the minimap or hide it.
+- Kill counts on mobs. Your progress, like 3/8, now shows next to the "!" on quest mobs. You can turn it off on the settings page.
+- "Job's done!" When you finish everything for a quest, a short message shows its name and you hear the peon's "Work complete". The message and the sound each have their own on/off option.
+- Group help. Turn it on to also mark mobs that someone in your group still needs, in a second color. It starts switched off.
+- Size slider. Make the "!", arrows, kill counts and speech bubbles smaller or bigger.
+- New command. /qh options opens the settings page.
+
+### Fixed
+- The right version number. The settings page showed v1.1.0 for the last update, which was really v1.0.4.
+
+### Known limits
+- Kill counts and group help rely on the mob's tooltip. The game can hide those details in some dungeons and raids. Your own quest mobs are still marked when the game allows it.
+- Group help may only work for quests that you and your group member both have.
+
 ## v1.0.4
 
 **Release name:** Quest Highlight v1.0.4

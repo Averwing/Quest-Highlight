@@ -59,21 +59,51 @@ end
 
 local function secret(v) return issecretvalue and issecretvalue(v) end
 
-local function isQuestUnit(unit)
-  if UnitIsPlayer(unit) then return false end
-  if C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest then
-    local related = C_QuestLog.UnitIsRelatedToActiveQuest(unit)
-    if not secret(related) then return related end
-  end
+-- Reads a mob's tooltip: the first unfinished objective of the player, and of a group member.
+-- In a group, a line with a member's name comes before that member's objectives.
+local function readObjectives(unit)
+  local found = {}
   local data = C_TooltipInfo and C_TooltipInfo.GetUnit(unit)
-  if not data or not data.lines then return false end
+  if not data or not data.lines then return found end
+  local types, me, own = Enum.TooltipDataLineType, UnitName("player"), true
   for _, line in ipairs(data.lines) do
-    if not secret(line.type) and line.type == Enum.TooltipDataLineType.QuestObjective
-       and not secret(line.completed) and not line.completed then
-      return true
+    local text = line.leftText
+    if type(text) ~= "string" or secret(text) then text = "" end
+    if secret(line.type) then
+      -- hidden by the game: skip
+    elseif line.type == types.QuestTitle then
+      own = true
+    elseif line.type == types.QuestPlayer then
+      own = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$") == me
+    elseif line.type == types.QuestObjective then
+      local have, need = text:match("(%d+)%s*/%s*(%d+)")
+      local percent = text:match("%d+%%")
+      local done = not secret(line.completed) and line.completed
+      if have and tonumber(have) >= tonumber(need) then done = true end
+      if own then found.mineSeen = true end
+      if not done then
+        local count = have and (have .. "/" .. need) or percent or ""
+        if own then found.mine = found.mine or count else found.group = found.group or count end
+      end
     end
   end
-  return false
+  return found
+end
+
+-- Returns "mine" or "group" for a mob to mark, and its progress such as "3/8".
+local function questUnit(unit)
+  if UnitIsPlayer(unit) then return end
+  local db, grouped, related = QuestHighlightDB, IsInGroup(), nil
+  if C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest then
+    related = C_QuestLog.UnitIsRelatedToActiveQuest(unit)
+    if secret(related) then related = nil end
+  end
+  if related == false and not (grouped and db.group) then return end
+  -- a hidden tooltip must not stop a mob the game says is ours from being marked
+  local ok, found = pcall(readObjectives, unit)
+  if not ok then found = {} end
+  if found.mine or (related and not (found.mineSeen and found.group)) then return "mine", found.mine end
+  if found.group and grouped and db.group then return "group", found.group end
 end
 
 -- Our own highlight designs. The pictures in Art are grey so they can take any color.
@@ -86,9 +116,11 @@ local COLORS = {
 local CALLS = { "Over here!", "Hey, over here!", "Looking for me?" }
 local CALL_SECONDS, CALL_GAP = 3, 20 -- how long a bubble stays, and the least time between two
 
-local function currentColor()
+local function currentColor(kind)
+  local key = QuestHighlightDB.color
+  if kind == "group" then key = key == "blue" and "gold" or "blue" end -- always differs from the player's own
   for _, c in ipairs(COLORS) do
-    if c[1] == QuestHighlightDB.color then return c end
+    if c[1] == key then return c end
   end
   return COLORS[1]
 end
@@ -116,12 +148,14 @@ local function addPicture(part, name, size, alpha)
   return t
 end
 
-local function recolor(part)
-  local c = currentColor()
+local function recolor(part, kind)
+  local c = currentColor(kind)
   if part.color == c then return end
   part.color = c
   for _, piece in ipairs(part.pieces) do
-    if piece[2] then
+    if piece[3] then
+      piece[1]:SetTextColor(c[3], c[4], c[5])
+    elseif piece[2] then
       piece[1]:SetColorTexture(c[3], c[4], c[5], piece[2])
     else
       piece[1]:SetVertexColor(c[3], c[4], c[5])
@@ -192,6 +226,17 @@ local function createArrows(frame)
   return part
 end
 
+-- Progress such as "3/8", to the right of the "!" or the arrows.
+local function createCount(frame)
+  local part = createPart(frame)
+  part:SetSize(40, 18)
+  part:SetPoint("BOTTOMLEFT", frame, "TOP", 14, 6)
+  part.text = part:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+  part.text:SetPoint("LEFT", part, "LEFT", 0, 0)
+  part.pieces[1] = { part.text, nil, true }
+  return part
+end
+
 local function createBubble(frame)
   local bubble = CreateFrame("Frame", nil, frame)
   bubble:SetSize(112, 56)
@@ -208,7 +253,9 @@ end
 
 -- Attach to UnitFrame, never to the nameplate itself: Forever raises errors for that.
 local function createMark(frame)
-  local mark = { frame = frame, parts = { bang = createBang(frame), arrows = createArrows(frame) } }
+  local mark = { frame = frame, parts = {
+    bang = createBang(frame), arrows = createArrows(frame), count = createCount(frame),
+  } }
   local bar = frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar
   if bar then
     mark.parts.glow = createGlow(bar, "BACKGROUND")
@@ -226,6 +273,7 @@ local function sayBubble(mark, words)
   if not mark.bubble then mark.bubble = createBubble(mark.frame) end
   local call = {} -- a newer bubble, or a cleared mark, cancels this one's timer
   mark.call = call
+  mark.bubble:SetScale(QuestHighlightDB.size)
   mark.bubble:ClearAllPoints() -- sit above the "!", or above the taller arrows
   mark.bubble:SetPoint("BOTTOM", mark.frame, "TOP", 0, QuestHighlightDB.style == "arrows" and 54 or 32)
   mark.bubble.text:SetText(words)
@@ -235,14 +283,25 @@ local function sayBubble(mark, words)
   end)
 end
 
-local function showMark(mark, show)
-  local style = QuestHighlightDB.style
+-- kind: "mine", "group", or nil to hide the mark
+local function showMark(mark, kind, count)
+  local db = QuestHighlightDB
   for name, part in pairs(mark.parts) do
-    local on = show and (name == style or (name == "bang" and style ~= "arrows"))
-    if on then recolor(part) end
-    part:SetShown(on and true or false)
+    local on
+    if name == "count" then
+      on = db.counts and count and count ~= ""
+    else
+      on = name == db.style or (name == "bang" and db.style ~= "arrows")
+    end
+    on = kind and on and true or false
+    if on then
+      recolor(part, kind)
+      if name == "count" then part.text:SetText(count) end
+      if name == "count" or name == "bang" or name == "arrows" then part:SetScale(db.size) end
+    end
+    part:SetShown(on)
   end
-  if not show then hideBubble(mark) end
+  if not kind then hideBubble(mark) end
 end
 
 -- At most one mob calls out at a time, and never in combat.
@@ -256,7 +315,7 @@ local function maybeCall(mark)
 end
 
 local function clear(unit)
-  if active[unit] then showMark(active[unit], false) end
+  if active[unit] then showMark(active[unit]) end
   active[unit] = nil
 end
 
@@ -264,19 +323,19 @@ local function update(unit)
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
   local frame = plate and plate.UnitFrame
   if not frame then return clear(unit) end
-  local show = false
+  local kind, count
   if QuestHighlightDB.enabled and (QuestHighlightDB.dungeons ~= false or not IsInInstance()) then
     -- the game may hide unit details inside instances; skip rather than error
-    local ok, result = pcall(isQuestUnit, unit)
-    show = ok and not secret(result) and result
+    local ok, a, b = pcall(questUnit, unit)
+    if ok then kind, count = a, b end
   end
-  if not show then return clear(unit) end
+  if not kind then return clear(unit) end
   if not marks[frame] then marks[frame] = createMark(frame) end
   local isNew = active[unit] ~= marks[frame]
   if isNew then clear(unit) end
   active[unit] = marks[frame]
-  showMark(marks[frame], true)
-  if isNew then maybeCall(marks[frame]) end
+  showMark(marks[frame], kind, count)
+  if isNew and kind == "mine" then maybeCall(marks[frame]) end
 end
 
 local function updateAll()
@@ -315,25 +374,79 @@ local function updateBags()
   end
 end
 
+-- "Job's done!" when every objective of a quest is finished.
+local WORK_COMPLETE = 558132 -- the peon's "Work complete", already in the game
+local LOGIN_QUIET = 10 -- quest details load in after login; don't announce old news
+local questState, quietUntil = {}, math.huge
+local banner
+
+local function showBanner(titles)
+  if not banner then
+    banner = CreateFrame("Frame", nil, UIParent)
+    banner:SetSize(600, 70)
+    banner:SetPoint("TOP", UIParent, "TOP", 0, -180)
+    local head = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    head:SetPoint("TOP", banner, "TOP", 0, 0)
+    head:SetText("Job's done!")
+    banner.titles = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    banner.titles:SetPoint("TOP", head, "BOTTOM", 0, -6)
+    banner.fade = banner:CreateAnimationGroup()
+    local fade = banner.fade:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0)
+    fade:SetStartDelay(3)
+    fade:SetDuration(0.8)
+    banner.fade:SetScript("OnFinished", function() banner:Hide() end)
+  end
+  banner.titles:SetText(titles)
+  banner.fade:Stop()
+  banner:Show()
+  banner.fade:Play()
+end
+
+local function announce(titles)
+  if QuestHighlightDB.doneText then showBanner(titles) end
+  if QuestHighlightDB.doneSound then PlaySoundFile(WORK_COMPLETE, "Master") end
+end
+
+local function questLog()
+  local list = {}
+  for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+    local info = C_QuestLog.GetInfo(i)
+    if info and not info.isHeader and not info.isHidden and info.questID then list[#list + 1] = info end
+  end
+  return list
+end
+
+local function checkFinished()
+  local now, finished = {}, {}
+  for _, info in ipairs(questLog()) do
+    local done = C_QuestLog.IsComplete(info.questID) and true or false
+    now[info.questID] = done
+    -- only a quest seen unfinished before counts, so new and old ones stay quiet
+    if done and questState[info.questID] == false then finished[#finished + 1] = info.title end
+  end
+  questState = now
+  if #finished > 0 and QuestHighlightDB.enabled and GetTime() >= quietUntil then
+    announce(table.concat(finished, ", "))
+  end
+end
+
 -- quest log events arrive in bursts; refresh once per burst
 local refreshQueued = false
 local function queueUpdateAll()
   if refreshQueued then return end
   refreshQueued = true
-  C_Timer.After(0.2, function() refreshQueued = false updateAll() end)
+  C_Timer.After(0.2, function() refreshQueued = false updateAll() checkFinished() end)
 end
 
 local CHANGELOG = [[
-Version 1.0.4
-- New: pick a highlight style for quest mobs: Glow, Brackets or Arrows
-- New: pick a highlight color
-- New: quest items in your bags glow too
-- New: quest mobs can call out "Over here!" (off until you tick it)
-- Changed: the "!" is now our own design
-
-Version 1.0.3
-- Fixed: quest objects on the ground or on racks now sparkle (when the game marks them)
-- Changed: no longer uses the object outline setting, which was blocking the sparkle
+Version 1.0.5
+- New: minimap button, with your quests in this zone when you point at it
+- New: your progress, like 3/8, next to the "!"
+- New: "Job's done!" when you finish everything for a quest
+- New: group help, marks mobs your group still needs in a second color
+- New: size slider for the markers
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
@@ -341,7 +454,7 @@ Older versions are listed in CHANGELOG.md in the addon folder.]]
 local function createPreview(panel)
   local frame = CreateFrame("Frame", nil, panel)
   frame:SetSize(120, 30)
-  frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 420, -122)
+  frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 450, -285)
   local bar = CreateFrame("Frame", nil, frame)
   bar:SetSize(120, 11)
   bar:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
@@ -355,6 +468,8 @@ local function createPreview(panel)
   return createMark(frame)
 end
 
+local refreshPanel, openPanel = function() end, function() end
+local updateButton
 local function buildPanel()
   local panel = CreateFrame("Frame")
   local function text(font, x, y, value)
@@ -371,40 +486,54 @@ local function buildPanel()
   local boxes = {}
   local function refresh()
     for b, get in pairs(boxes) do b:SetChecked(get()) end
-    showMark(preview, true)
+    showMark(preview, "mine", "3/8")
   end
+  refreshPanel = refresh
   local function changed()
     updateAll()
     updateBags()
     refresh()
   end
 
-  local function box(y, label, get, onClick)
+  local function box(x, y, label, get, onClick)
     local b = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    b:SetPoint("TOPLEFT", 14, y)
+    b:SetPoint("TOPLEFT", x, y)
     local t = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     t:SetPoint("LEFT", b, "RIGHT", 4, 0)
     t:SetText(label)
     b:SetScript("OnClick", function() onClick() refresh() end)
     boxes[b] = get
   end
-  box(-46, "Enable Quest Highlight", function() return QuestHighlightDB.enabled end,
-    function() SlashCmdList.QUESTHIGHLIGHT("") end)
-  box(-76, "Mark quest mobs in dungeons and raids", function() return QuestHighlightDB.dungeons ~= false end,
-    function() SlashCmdList.QUESTHIGHLIGHT("dungeon") end)
-  box(-106, "Glow on quest items in your bags", function() return QuestHighlightDB.bags end,
-    function() QuestHighlightDB.bags = not QuestHighlightDB.bags updateBags() end)
-  box(-136, "Quest mobs call out \"Over here!\"", function() return QuestHighlightDB.callouts end,
-    function()
-      QuestHighlightDB.callouts = not QuestHighlightDB.callouts
-      if QuestHighlightDB.callouts then sayBubble(preview, CALLS[1]) else hideBubble(preview) end
+  local function option(x, y, label, key, after)
+    box(x, y, label, function() return QuestHighlightDB[key] end, function()
+      QuestHighlightDB[key] = not QuestHighlightDB[key]
+      changed()
+      if after then after(QuestHighlightDB[key]) end
     end)
+  end
+  box(14, -46, "Enable Quest Highlight", function() return QuestHighlightDB.enabled end,
+    function() SlashCmdList.QUESTHIGHLIGHT("") end)
+  box(14, -76, "Mark mobs in dungeons and raids", function() return QuestHighlightDB.dungeons ~= false end,
+    function() SlashCmdList.QUESTHIGHLIGHT("dungeon") end)
+  option(14, -106, "Show progress, like 3/8", "counts")
+  option(14, -136, "Mark mobs my group needs", "group")
+  option(14, -166, "Glow on quest items in bags", "bags")
+  option(310, -46, "Minimap button", "minimap", function() updateButton() end)
+  option(310, -76, "Show \"Job's done!\" for finished quests", "doneText", function(on)
+    if on then showBanner("Your quest's name") end
+  end)
+  option(310, -106, "Play a sound for finished quests", "doneSound", function(on)
+    if on then PlaySoundFile(WORK_COMPLETE, "Master") end
+  end)
+  option(310, -136, "Quest mobs call out \"Over here!\"", "callouts", function(on)
+    if on then sayBubble(preview, CALLS[1]) else hideBubble(preview) end
+  end)
 
   local function dropdown(x, label, key, choices)
-    text("GameFontNormal", x + 2, -180, label)
+    text("GameFontNormal", x + 2, -212, label)
     local d = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
-    d:SetPoint("TOPLEFT", x, -196)
-    d:SetWidth(150)
+    d:SetPoint("TOPLEFT", x, -228)
+    d:SetWidth(125)
     d:SetupMenu(function(_, menu)
       for _, choice in ipairs(choices) do
         menu:CreateRadio(choice[2], function(v) return QuestHighlightDB[key] == v end,
@@ -413,14 +542,103 @@ local function buildPanel()
     end)
   end
   dropdown(16, "Style", "style", STYLES)
-  dropdown(186, "Color", "color", COLORS)
+  dropdown(152, "Color", "color", COLORS)
 
-  text("GameFontNormal", 16, -246, "What's new")
-  text("GameFontHighlight", 16, -268, CHANGELOG)
+  text("GameFontNormal", 292, -212, "Size")
+  local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
+  slider:SetPoint("TOPLEFT", 292, -233)
+  slider:SetSize(120, 17)
+  slider:SetMinMaxValues(0.7, 1.6)
+  slider:SetValueStep(0.1)
+  slider:SetObeyStepOnDrag(true)
+  slider:SetValue(QuestHighlightDB.size)
+  slider:SetScript("OnValueChanged", function(_, value)
+    QuestHighlightDB.size = math.floor(value * 10 + 0.5) / 10
+    changed()
+  end)
+
+  text("GameFontNormal", 16, -300, "What's new")
+  text("GameFontHighlight", 16, -322, CHANGELOG)
 
   panel:SetScript("OnShow", refresh)
   local category = Settings.RegisterCanvasLayoutCategory(panel, "Quest Highlight")
   Settings.RegisterAddOnCategory(category)
+  openPanel = function()
+    if InCombatLockdown() then say("try again after combat.") return end
+    Settings.OpenToCategory(category:GetID())
+  end
+end
+
+-- Minimap button: left-click settings, right-click on or off, drag to move.
+local button
+local function placeButton()
+  local angle = math.rad(QuestHighlightDB.minimapAngle)
+  local reach = Minimap:GetWidth() / 2 + 6
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * reach, math.sin(angle) * reach)
+end
+
+local function buttonTooltip(self)
+  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  GameTooltip:AddLine("Quest Highlight" .. (QuestHighlightDB.enabled and "" or " (off)"))
+  local any = false
+  for _, info in ipairs(questLog()) do
+    if info.isOnMap then
+      any = true
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(info.title, 1, 0.82, 0)
+      if C_QuestLog.IsComplete(info.questID) then
+        GameTooltip:AddLine("Job's done! Ready to turn in.", 0.3, 1, 0.3)
+      else
+        for _, o in ipairs(C_QuestLog.GetQuestObjectives(info.questID) or {}) do
+          if not o.finished and o.text then GameTooltip:AddLine(o.text, 1, 1, 1) end
+        end
+      end
+    end
+  end
+  if not any then GameTooltip:AddLine("No quests in this zone.", 1, 1, 1) end
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("Left-click: settings   Right-click: on or off", 0.6, 0.6, 0.6)
+  GameTooltip:Show()
+end
+
+updateButton = function()
+  if not button then
+    button = CreateFrame("Button", "QuestHighlightMinimapButton", Minimap)
+    button:SetSize(30, 30)
+    button:SetFrameStrata("MEDIUM")
+    button:SetFrameLevel(8)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetTexture(ART .. "minimap")
+    button.icon:SetAllPoints(button)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnClick", function(self, which)
+      if which == "RightButton" then
+        SlashCmdList.QUESTHIGHLIGHT("")
+        refreshPanel()
+        buttonTooltip(self)
+      else
+        openPanel()
+      end
+    end)
+    button:SetScript("OnEnter", buttonTooltip)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:SetScript("OnDragStart", function(self)
+      GameTooltip:Hide()
+      self:SetScript("OnUpdate", function()
+        local x, y = Minimap:GetCenter()
+        local scale = Minimap:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        QuestHighlightDB.minimapAngle = math.deg(math.atan2(cy / scale - y, cx / scale - x))
+        placeButton()
+      end)
+    end)
+    button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  end
+  button.icon:SetDesaturated(not QuestHighlightDB.enabled)
+  button:SetShown(QuestHighlightDB.minimap and true or false)
+  placeButton()
 end
 
 local f = CreateFrame("Frame")
@@ -435,11 +653,16 @@ f:SetScript("OnEvent", function(_, event, arg, isReload)
     QuestHighlightDB = QuestHighlightDB or { enabled = true, old = {} }
     local db = QuestHighlightDB
     db.applied = db.applied or {}
-    db.style = db.style or "glow"
-    db.color = db.color or "gold"
-    if db.bags == nil then db.bags = true end
+    local defaults = {
+      style = "glow", color = "gold", size = 1, minimapAngle = 200,
+      bags = true, counts = true, minimap = true, doneText = true, doneSound = true, -- callouts and group start off
+    }
+    for key, value in pairs(defaults) do
+      if db[key] == nil then db[key] = value end
+    end
     hookBags()
     buildPanel()
+    updateButton()
   elseif not QuestHighlightDB then
     return
   elseif event == "NAME_PLATE_UNIT_ADDED" then
@@ -459,6 +682,7 @@ f:SetScript("OnEvent", function(_, event, arg, isReload)
   elseif event == "PLAYER_ENTERING_WORLD" then
     -- only at login or /reload, so changes made while playing are respected
     if arg or isReload then applySettings() end
+    quietUntil = GetTime() + LOGIN_QUIET
     updateAll()
   else -- PLAYER_REGEN_ENABLED
     if settingsPending then applySettings(settingsPending ~= true and settingsPending or nil) end
@@ -474,10 +698,12 @@ SlashCmdList.QUESTHIGHLIGHT = function(msg)
     say("quest mob markers in dungeons and raids: " .. (QuestHighlightDB.dungeons and "on" or "off"))
     return
   end
+  if (msg or ""):lower():match("^%s*options?%s*$") then return openPanel() end
   if InCombatLockdown() then say("try again after combat.") return end
   QuestHighlightDB.enabled = not QuestHighlightDB.enabled
   if QuestHighlightDB.enabled then applySettings() else restoreSettings() end
   updateAll()
   updateBags()
+  updateButton()
   say(QuestHighlightDB.enabled and "on" or "off. Restart the game to clear the quest object sparkles.")
 end
