@@ -1,5 +1,20 @@
 # Quest Highlight - Changelog
 
+## v1.0.6
+
+**Release name:** Quest Highlight v1.0.6
+
+### Fixed
+- Highlights with nameplate addons. Addons such as Threat Plates and Plater replace the game's nameplate, so the highlight was being put on the hidden one. It now goes on the nameplate you actually see.
+- Markers when you click a mob. They are now redrawn when you change target and are kept in front of target arrows and borders.
+
+### Changed
+- Bigger "!". It is larger to start with, and the size slider still makes it smaller or bigger.
+- /qh check now says which nameplate it found, to help work out problems.
+
+### Known limits
+- Not every nameplate addon has been tried in the game. If a highlight is missing, please leave a comment with the addon's name and what /qh check says.
+
 ## v1.0.5
 
 **Release name:** Quest Highlight v1.0.5

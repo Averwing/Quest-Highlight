@@ -304,11 +304,13 @@ local function createBrackets(bar)
   return part
 end
 
+local BANG = 40 -- size of the "!" at 100%
+
 local function createBang(frame)
   local part = createPart(frame)
-  part:SetSize(28, 28)
+  part:SetSize(BANG, BANG)
   part:SetPoint("BOTTOM", frame, "TOP", 0, 2)
-  addPicture(part, "bang", 28, 1):SetPoint("CENTER", part, "CENTER", 0, 0)
+  addPicture(part, "bang", BANG, 1):SetPoint("CENTER", part, "CENTER", 0, 0)
   return part
 end
 
@@ -333,7 +335,7 @@ end
 local function createCount(frame)
   local part = createPart(frame)
   part:SetSize(40, 18)
-  part:SetPoint("BOTTOMLEFT", frame, "TOP", 14, 6)
+  part:SetPoint("BOTTOMLEFT", frame, "TOP", 18, 10)
   part.text = part:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
   part.text:SetPoint("LEFT", part, "LEFT", 0, 0)
   part.pieces[1] = { part.text, nil, true }
@@ -354,17 +356,107 @@ local function createBubble(frame)
   return bubble
 end
 
--- Attach to UnitFrame, never to the nameplate itself: Forever raises errors for that.
-local function createMark(frame)
-  local mark = { frame = frame, parts = {
-    bang = createBang(frame), arrows = createArrows(frame), count = createCount(frame),
-  } }
-  local bar = frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar
-  if bar then
-    mark.parts.glow = createGlow(bar, "BACKGROUND")
-    mark.parts.brackets = createBrackets(bar)
+-- Other nameplate addons hide the game's nameplate and draw their own on top of it. A mark on the
+-- hidden one can't be seen, so it has to go on whichever nameplate is really on screen.
+local OTHERS = {
+  { key = "TPFrame", name = "Threat Plates", bar = function(f) return f.visual and f.visual.Healthbar end },
+  { key = "unitFrame", name = "Plater or ElvUI", bar = function(f) return f.healthBar or f.Health end },
+  { key = "kui", name = "Kui Nameplates", bar = function(f) return f.HealthBar end },
+}
+
+local function onScreen(frame)
+  local ok, yes = pcall(function()
+    local shown, alpha = frame:IsShown(), frame:GetAlpha()
+    if secret(shown) or secret(alpha) then return true end
+    return shown and alpha > 0
+  end)
+  return ok and yes
+end
+
+-- the widest health bar inside a nameplate we don't know by name
+local function findBar(frame, depth)
+  local best, width
+  local ok, children = pcall(function() return { frame:GetChildren() } end)
+  for _, child in ipairs(ok and children or {}) do
+    if onScreen(child) then
+      local found = child
+      local fine, isBar = pcall(function() return child:GetObjectType() == "StatusBar" end)
+      if not (fine and isBar) then found = depth < 3 and findBar(child, depth + 1) or nil end
+      if found then
+        local got, w = pcall(function() return found:GetWidth() + 0 end)
+        w = got and not secret(w) and w or 0
+        if not best or w > width then best, width = found, w end
+      end
+    end
   end
-  return mark
+  return best, width
+end
+
+-- Returns the frame to mark, its health bar, and the other addon's name (nil for the game's own).
+local function hostFor(plate)
+  local own = plate.UnitFrame
+  for _, other in ipairs(OTHERS) do
+    local frame = plate[other.key]
+    if type(frame) == "table" and frame ~= own and onScreen(frame) then
+      local ok, bar = pcall(other.bar, frame)
+      return frame, ok and bar or findBar(frame, 1), other.name
+    end
+  end
+  if own and not onScreen(own) then
+    local ok, children = pcall(function() return { plate:GetChildren() } end)
+    for _, child in ipairs(ok and children or {}) do
+      if child ~= own and onScreen(child) then
+        local bar = findBar(child, 1)
+        if bar then return child, bar, "another nameplate addon" end
+      end
+    end
+  end
+  return own, own and own.HealthBarsContainer and own.HealthBarsContainer.healthBar
+end
+
+-- Keep our pictures in front of the target arrows and borders that nameplate addons add.
+local function bringForward(part)
+  part:SetFrameStrata("LOW") -- above nameplates, under bags and other windows
+  return part
+end
+
+-- Attach to a frame inside the nameplate, never to the nameplate itself: Forever raises errors for that.
+local function createMark(frame)
+  return { frame = frame, parts = {
+    bang = bringForward(createBang(frame)), arrows = bringForward(createArrows(frame)),
+    count = bringForward(createCount(frame)),
+  }, bars = {} }
+end
+
+-- The glow and brackets belong to a health bar; a nameplate addon may make or swap its bar later.
+local function useBar(mark, bar, other)
+  if mark.bar == bar then return end
+  if mark.parts.glow then mark.parts.glow:Hide() mark.parts.brackets:Hide() end
+  mark.bar, mark.parts.glow, mark.parts.brackets = bar, nil, nil
+  if not bar then return end
+  local made = mark.bars[bar]
+  if not made then
+    made = { glow = createGlow(bar, "BACKGROUND"), brackets = createBrackets(bar) }
+    if other then -- their borders would cover a glow drawn at the bar's own level
+      made.glow:SetUsingParentLevel(false)
+      made.glow:SetFrameLevel(bar:GetFrameLevel() + 5)
+    end
+    mark.bars[bar] = made
+  end
+  mark.parts.glow, mark.parts.brackets = made.glow, made.brackets
+end
+
+-- Other addons put the mob's name in different places, so sit a little higher on theirs.
+local function place(mark, other)
+  local top, lift = mark.frame, 2
+  if other then top, lift = mark.bar or mark.frame, 16 end
+  if mark.top == top and mark.lift == lift then return end
+  mark.top, mark.lift = top, lift
+  for name, x in pairs({ bang = 0, arrows = 0, count = 18 }) do
+    local part = mark.parts[name]
+    part:ClearAllPoints()
+    part:SetPoint(name == "count" and "BOTTOMLEFT" or "BOTTOM", top, "TOP", x, name == "count" and lift + 8 or lift)
+  end
 end
 
 local function hideBubble(mark)
@@ -378,7 +470,7 @@ local function sayBubble(mark, words)
   mark.call = call
   mark.bubble:SetScale(QuestHighlightDB.size)
   mark.bubble:ClearAllPoints() -- sit above the "!", or above the taller arrows
-  mark.bubble:SetPoint("BOTTOM", mark.frame, "TOP", 0, QuestHighlightDB.style == "arrows" and 54 or 32)
+  mark.bubble:SetPoint("BOTTOM", mark.frame, "TOP", 0, (mark.lift or 2) + (QuestHighlightDB.style == "arrows" and 52 or 44))
   mark.bubble.text:SetText(words)
   mark.bubble:Show()
   C_Timer.After(CALL_SECONDS, function()
@@ -424,8 +516,7 @@ end
 
 local function update(unit)
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
-  local frame = plate and plate.UnitFrame
-  if not frame then return clear(unit) end
+  if not plate or not plate.UnitFrame then return clear(unit) end
   local kind, count
   if QuestHighlightDB.enabled and (QuestHighlightDB.dungeons ~= false or not IsInInstance()) then
     -- the game may hide unit details inside instances; skip rather than error
@@ -433,7 +524,10 @@ local function update(unit)
     if ok then kind, count = a, b end
   end
   if not kind then return clear(unit) end
+  local frame, bar, other = hostFor(plate)
   if not marks[frame] then marks[frame] = createMark(frame) end
+  useBar(marks[frame], bar, other)
+  place(marks[frame], other)
   local isNew = active[unit] ~= marks[frame]
   if isNew then clear(unit) end
   active[unit] = marks[frame]
@@ -551,13 +645,10 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
-Version 1.0.5
-- New: minimap button, with your quests in this zone when you point at it
-- New: your progress, like 3/8, next to the "!"
-- New: "Job's done!" when you finish everything for a quest
-- New: group help (Beta, starts off), marks mobs your group still needs
-- New: /qh check, tells you what the game says about your target
-- New: size slider for the markers
+Version 1.0.6
+- Fixed: works with Threat Plates and other nameplate addons
+- Fixed: markers stay when you click on the mob
+- Changed: bigger "!"
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
@@ -575,8 +666,9 @@ local function createPreview(panel)
   local name = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   name:SetPoint("BOTTOM", bar, "TOP", 0, 5)
   name:SetText("Quest mob")
-  frame.HealthBarsContainer = { healthBar = bar }
-  return createMark(frame)
+  local mark = createMark(frame)
+  useBar(mark, bar)
+  return mark
 end
 
 local refreshPanel, openPanel = function() end, function() end
@@ -755,7 +847,7 @@ end
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
   "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE",
-  "GROUP_ROSTER_UPDATE", "CHAT_MSG_ADDON" }) do
+  "GROUP_ROSTER_UPDATE", "CHAT_MSG_ADDON", "PLAYER_TARGET_CHANGED" }) do
   f:RegisterEvent(e)
 end
 
@@ -786,6 +878,10 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     clear(arg)
     creatures[arg] = nil
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    -- clicking a mob can redraw its nameplate, so mark again, now and once it has finished
+    updateAll()
+    C_Timer.After(0.1, updateAll)
   elseif event == "CHAT_MSG_ADDON" then
     if receiveNeeds(arg, arg2) then queueUpdateAll() end
   elseif event == "GROUP_ROSTER_UPDATE" then
@@ -831,6 +927,11 @@ local function check()
     .. "   Others with Quest Highlight: " .. others
     .. "   Sharing: " .. (lastSend == nil and "nothing sent yet" or lastSend == 0 and "works" or "blocked (" .. lastSend .. ")"))
   if not UnitExists("target") then print("  Target a mob first, then type /qh check again.") return end
+  local plate = C_NamePlate.GetNamePlateForUnit("target")
+  if plate and plate.UnitFrame then
+    local _, bar, other = hostFor(plate)
+    print("  Nameplate: " .. (other or "the game's own") .. "   Health bar found: " .. yes(bar ~= nil))
+  end
   local ok, related = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, "target")
   print("  Game says it's for your quest: " .. (ok and yes(related) or "error")
     .. "   Mob number: " .. (creatureOf("target") or "hidden by the game"))
