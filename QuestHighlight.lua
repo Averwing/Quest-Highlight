@@ -304,7 +304,7 @@ local function createBrackets(bar)
   return part
 end
 
-local BANG = 54 -- size of the "!" at 100%
+local BANG = 52 -- size of the "!" at 100%
 
 local function createBang(frame)
   local part = createPart(frame)
