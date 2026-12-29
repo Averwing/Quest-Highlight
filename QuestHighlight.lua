@@ -878,7 +878,7 @@ end
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-  "UNIT_THREAT_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE",
+  "UNIT_THREAT_LIST_UPDATE", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE",
   "GROUP_ROSTER_UPDATE", "CHAT_MSG_ADDON", "PLAYER_TARGET_CHANGED" }) do
   f:RegisterEvent(e)
 end
@@ -912,8 +912,6 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
     creatures[arg] = nil
   elseif event == "UNIT_THREAT_LIST_UPDATE" then
     if type(arg) == "string" and arg:find("^nameplate") then update(arg) end
-  elseif event == "PLAYER_REGEN_ENABLED" then
-    updateAll()
   elseif event == "PLAYER_TARGET_CHANGED" then
     -- clicking a mob can redraw its nameplate, so mark again, now and once it has finished
     updateAll()
