@@ -304,7 +304,7 @@ local function createBrackets(bar)
   return part
 end
 
-local BANG = 40 -- size of the "!" at 100%
+local BANG = 48 -- size of the "!" at 100%
 
 local function createBang(frame)
   local part = createPart(frame)
@@ -478,12 +478,19 @@ local function sayBubble(mark, words)
   end)
 end
 
--- Questie can put its own quest icon on the same nameplate, right where our "!" goes.
-local function questieMarksMobs()
+-- Questie can put its own quest icon on a mob's nameplate. It doesn't know every mob, and on
+-- Forever it shows none in dungeons, so ask about this mob before leaving our "!" out.
+local function questieMarks(unit)
   if not (C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Questie")) then return false end
   local profile = Questie and Questie.db and Questie.db.profile
   if profile and profile.nameplateEnabled == false then return false end
-  return true
+  if IsInInstance() then return false end
+  local ask = Questie and Questie.API and Questie.API.GetQuestObjectiveIconForUnit
+  if not ask then return true end -- an older Questie that can't be asked
+  local guid = UnitGUID(unit)
+  if type(guid) ~= "string" or secret(guid) then return false end
+  local ok, icon = pcall(ask, guid)
+  return ok and icon ~= nil
 end
 
 -- kind: "mine", "group", or nil to hide the mark
@@ -496,7 +503,7 @@ local function showMark(mark, kind, count)
     else
       on = name == db.style or (name == "bang" and db.style ~= "arrows")
       -- the preview on the settings page always shows the "!"
-      if name == "bang" and not mark.preview and not db.bangWithQuestie and questieMarksMobs() then on = false end
+      if name == "bang" and not mark.preview and not db.bangWithQuestie and mark.questie then on = false end
     end
     on = kind and on and true or false
     if on then
@@ -541,6 +548,7 @@ local function update(unit)
   local isNew = active[unit] ~= marks[frame]
   if isNew then clear(unit) end
   active[unit] = marks[frame]
+  marks[frame].questie = questieMarks(unit)
   showMark(marks[frame], kind, count)
   if isNew and kind == "mine" then maybeCall(marks[frame]) end
 end
@@ -655,14 +663,9 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
-Version 1.0.7
-- Fixed: no more double "!" when Questie also marks quest mobs
-- New: an option to show our "!" anyway (/qh icon)
-
-Version 1.0.6
-- Fixed: works with Threat Plates and other nameplate addons
-- Fixed: markers stay when you click on the mob
+Version 1.0.8
 - Changed: bigger "!"
+- Fixed: our "!" now stays on mobs that Questie doesn't mark
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 

@@ -1,5 +1,15 @@
 # Quest Highlight - Changelog
 
+## v1.0.8
+
+**Release name:** Quest Highlight v1.0.8
+
+### Fixed
+- Missing "!" with Questie. Version 1.0.7 left out our "!" on every quest mob if Questie was running, even mobs Questie had no icon for, including in dungeons. Now it's only left out when Questie really has an icon on that mob.
+
+### Changed
+- Bigger "!". It is larger to start with, and the size slider still makes it smaller or bigger.
+
 ## v1.0.7
 
 **Release name:** Quest Highlight v1.0.7
