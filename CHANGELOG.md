@@ -9,6 +9,7 @@
 
 ### Changed
 - Bigger "!". It is larger to start with, and the size slider still makes it smaller or bigger.
+- New look for the "!". A smoother, rounder shape with a dark outline, a shine and a soft glow, in whichever colour you pick.
 
 ## v1.0.7
 

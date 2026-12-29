@@ -664,7 +664,7 @@ end
 
 local CHANGELOG = [[
 Version 1.0.8
-- Changed: bigger "!"
+- Changed: bigger "!" with a new look
 - Fixed: our "!" now stays on mobs that Questie doesn't mark
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
