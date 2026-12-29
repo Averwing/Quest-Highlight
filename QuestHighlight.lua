@@ -478,6 +478,14 @@ local function sayBubble(mark, words)
   end)
 end
 
+-- Questie can put its own quest icon on the same nameplate, right where our "!" goes.
+local function questieMarksMobs()
+  if not (C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Questie")) then return false end
+  local profile = Questie and Questie.db and Questie.db.profile
+  if profile and profile.nameplateEnabled == false then return false end
+  return true
+end
+
 -- kind: "mine", "group", or nil to hide the mark
 local function showMark(mark, kind, count)
   local db = QuestHighlightDB
@@ -487,6 +495,8 @@ local function showMark(mark, kind, count)
       on = db.counts and count and count ~= ""
     else
       on = name == db.style or (name == "bang" and db.style ~= "arrows")
+      -- the preview on the settings page always shows the "!"
+      if name == "bang" and not mark.preview and not db.bangWithQuestie and questieMarksMobs() then on = false end
     end
     on = kind and on and true or false
     if on then
@@ -645,6 +655,10 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
+Version 1.0.7
+- Fixed: no more double "!" when Questie also marks quest mobs
+- New: an option to show our "!" anyway (/qh icon)
+
 Version 1.0.6
 - Fixed: works with Threat Plates and other nameplate addons
 - Fixed: markers stay when you click on the mob
@@ -667,6 +681,7 @@ local function createPreview(panel)
   name:SetPoint("BOTTOM", bar, "TOP", 0, 5)
   name:SetText("Quest mob")
   local mark = createMark(frame)
+  mark.preview = true
   useBar(mark, bar)
   return mark
 end
@@ -728,6 +743,7 @@ local function buildPanel()
   option(310, -106, "Play a sound for finished quests", "doneSound", function(on)
     if on then PlaySoundFile(WORK_COMPLETE, "Master") end
   end)
+  option(310, -166, "Show the \"!\" when Questie marks mobs too", "bangWithQuestie")
   option(310, -136, "Quest mobs call out \"Over here!\"", "callouts", function(on)
     if on then sayBubble(preview, CALLS[1]) else hideBubble(preview) end
   end)
@@ -957,6 +973,13 @@ SlashCmdList.QUESTHIGHLIGHT = function(msg)
     return
   end
   if (msg or ""):lower():match("^%s*check%s*$") then return check() end
+  if (msg or ""):lower():match("^%s*icons?%s*$") then
+    QuestHighlightDB.bangWithQuestie = not QuestHighlightDB.bangWithQuestie
+    updateAll()
+    refreshPanel()
+    say("\"!\" when Questie also marks the mob: " .. (QuestHighlightDB.bangWithQuestie and "on" or "off"))
+    return
+  end
   if (msg or ""):lower():match("^%s*options?%s*$") then return openPanel() end
   if InCombatLockdown() then say("try again after combat.") return end
   QuestHighlightDB.enabled = not QuestHighlightDB.enabled

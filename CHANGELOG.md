@@ -1,5 +1,18 @@
 # Quest Highlight - Changelog
 
+## v1.0.7
+
+**Release name:** Quest Highlight v1.0.7
+
+### Fixed
+- No more double "!". When Questie also puts its quest icon on a mob's nameplate, Quest Highlight now leaves out its own "!" so the two don't stack. Your glow or brackets and your kill count still show.
+
+### New
+- Want our "!" anyway? Tick "Show the "!" when Questie marks mobs too" on the settings page, or type /qh icon.
+
+### Known limits
+- The arrows style isn't changed. If you picked arrows, they still show next to Questie's icon.
+
 ## v1.0.6
 
 **Release name:** Quest Highlight v1.0.6
