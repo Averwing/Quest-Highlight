@@ -493,6 +493,16 @@ local function questieMarks(unit)
   return ok and icon ~= nil
 end
 
+-- While a mob has you on its threat list, the space around its health bar belongs to threat
+-- colors (the game's, Threat Plates', Tukui's), so our glow and brackets step aside.
+local function onThreatList(unit)
+  if not UnitThreatSituation then return false end
+  local ok, status = pcall(UnitThreatSituation, "player", unit)
+  if not ok then return false end
+  if secret(status) then return InCombatLockdown() and true or false end
+  return status ~= nil
+end
+
 -- kind: "mine", "group", or nil to hide the mark
 local function showMark(mark, kind, count)
   local db = QuestHighlightDB
@@ -505,6 +515,7 @@ local function showMark(mark, kind, count)
       -- the preview on the settings page always shows the "!"
       if name == "bang" and not mark.preview and not db.bangWithQuestie and mark.questie then on = false end
     end
+    if (name == "glow" or name == "brackets") and mark.threat then on = false end
     on = kind and on and true or false
     if on then
       recolor(part, kind)
@@ -549,6 +560,7 @@ local function update(unit)
   if isNew then clear(unit) end
   active[unit] = marks[frame]
   marks[frame].questie = questieMarks(unit)
+  marks[frame].threat = onThreatList(unit)
   showMark(marks[frame], kind, count)
   if isNew and kind == "mine" then maybeCall(marks[frame]) end
 end
@@ -665,6 +677,7 @@ end
 local CHANGELOG = [[
 Version 1.0.8
 - Changed: bigger "!" with a new look
+- Changed: the glow makes way for threat highlights
 - Fixed: our "!" now stays on mobs that Questie doesn't mark
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
@@ -865,7 +878,7 @@ end
 
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE",
+  "UNIT_THREAT_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "QUEST_LOG_UPDATE", "CVAR_UPDATE",
   "GROUP_ROSTER_UPDATE", "CHAT_MSG_ADDON", "PLAYER_TARGET_CHANGED" }) do
   f:RegisterEvent(e)
 end
@@ -897,6 +910,10 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     clear(arg)
     creatures[arg] = nil
+  elseif event == "UNIT_THREAT_LIST_UPDATE" then
+    if type(arg) == "string" and arg:find("^nameplate") then update(arg) end
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    updateAll()
   elseif event == "PLAYER_TARGET_CHANGED" then
     -- clicking a mob can redraw its nameplate, so mark again, now and once it has finished
     updateAll()

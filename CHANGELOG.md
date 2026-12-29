@@ -8,6 +8,7 @@
 - Missing "!" with Questie. Version 1.0.7 left out our "!" on every quest mob if Questie was running, even mobs Questie had no icon for, including in dungeons. Now it's only left out when Questie really has an icon on that mob.
 
 ### Changed
+- Room for threat highlights. While a mob has you on its threat list, the glow and brackets around its health bar are hidden so threat colors show clearly. The "!" stays, and the glow comes back afterward.
 - Bigger "!". It is larger to start with, and the size slider still makes it smaller or bigger.
 - New look for the "!". A smoother, rounder shape with a dark outline, a shine and a soft glow, in whichever colour you pick.
 
