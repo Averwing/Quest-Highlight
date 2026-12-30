@@ -639,9 +639,15 @@ local function showBanner(titles)
   banner.fade:Play()
 end
 
+-- Questie can play its own sound the moment a quest is finished. Ours would land on top of it.
+local function questiePlaysDoneSound()
+  local profile = Questie and Questie.db and Questie.db.profile
+  return (profile and profile.soundOnQuestComplete) and true or false
+end
+
 local function announce(titles)
   if QuestHighlightDB.doneText then showBanner(titles) end
-  if QuestHighlightDB.doneSound then PlaySoundFile(WORK_COMPLETE, "Master") end
+  if QuestHighlightDB.doneSound and not questiePlaysDoneSound() then PlaySoundFile(WORK_COMPLETE, "Master") end
 end
 
 local function questLog()
@@ -686,6 +692,8 @@ local CHANGELOG = [[
 Version 1.0.9
 - New: pick the color for mobs your group needs
 - Changed: smaller "!"
+- Changed: clearer Questie marker setting
+- Fixed: no double sound when Questie plays its own quest complete sound
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
@@ -766,7 +774,11 @@ local function buildPanel()
   option(310, -106, "Play a sound for finished quests", "doneSound", function(on)
     if on then PlaySoundFile(WORK_COMPLETE, "Master") end
   end)
-  option(310, -166, "Show the \"!\" when Questie marks mobs too", "bangWithQuestie")
+  box(310, -166, "If you prefer, Questie markers instead", function() return not QuestHighlightDB.bangWithQuestie end,
+    function()
+      QuestHighlightDB.bangWithQuestie = not QuestHighlightDB.bangWithQuestie
+      changed()
+    end)
   option(310, -136, "Quest mobs call out \"Over here!\"", "callouts", function(on)
     if on then sayBubble(preview, CALLS[1]) else hideBubble(preview) end
   end)
@@ -785,11 +797,11 @@ local function buildPanel()
   end
   dropdown(16, "Style", "style", STYLES)
   dropdown(152, "Color", "color", COLORS)
-  dropdown(440, "Group color", "groupColor", GROUP_COLORS)
+  dropdown(288, "Group color", "groupColor", GROUP_COLORS)
 
-  text("GameFontNormal", 292, -212, "Size")
+  text("GameFontNormal", 442, -212, "Size")
   local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
-  slider:SetPoint("TOPLEFT", 292, -233)
+  slider:SetPoint("TOPLEFT", 440, -233)
   slider:SetSize(120, 17)
   slider:SetMinMaxValues(0.7, 1.6)
   slider:SetValueStep(0.1)

@@ -9,6 +9,10 @@
 
 ### Changed
 - Smaller "!". Version 1.0.8 made it too big, so it's about 12% smaller now. The size slider still changes it.
+- Clearer Questie setting. It now reads "If you prefer, Questie markers instead" and is ticked unless you also want our "!".
+
+### Fixed
+- Double sound with Questie. If Questie's quest complete sound is on, Quest Highlight stays quiet and only shows "Job's done!".
 
 ### Known limits
 - One color covers the whole group.
