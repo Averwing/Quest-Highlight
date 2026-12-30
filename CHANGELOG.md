@@ -13,10 +13,12 @@
 
 ### Fixed
 - Double sound with Questie. If Questie's quest complete sound is on, Quest Highlight stays quiet and only shows "Job's done!".
+- Doubtful marks. When the game hides a quest's details on a mob (this happens in dungeons), no mark is drawn from them.
 
 ### Known limits
 - One color covers the whole group.
 - If you pick the same color as your own, a different one is used so you can tell them apart.
+- In dungeons the game often hides details, so group marks may not show there.
 
 ## v1.0.8
 

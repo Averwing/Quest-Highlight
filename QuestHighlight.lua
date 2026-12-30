@@ -85,7 +85,8 @@ local function readObjectives(unit)
   for _, line in ipairs(data.lines) do
     local text = line.leftText
     if type(text) ~= "string" or secret(text) then text = "" end
-    if secret(line.type) then
+    -- an objective the game hides could be finished or anyone's, so it never makes a mark
+    if secret(line.type) or (line.type == types.QuestObjective and (text == "" or secret(line.leftText))) then
       -- hidden by the game: skip
     elseif line.type == types.QuestTitle then
       own = true
@@ -761,6 +762,7 @@ Version 1.0.9
 - New: mouse over a mob to see who needs it
 - Changed: clearer Questie marker setting
 - Fixed: no double sound when Questie plays its own quest complete sound
+- Fixed: no doubtful marks when the game hides quest details
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
