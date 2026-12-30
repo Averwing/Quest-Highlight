@@ -65,13 +65,23 @@ local function isMe(name)
   return name == first or (last and last ~= "" and name:gsub("%-", " ") == first .. " " .. last)
 end
 
+-- The group members who need a mob, each listed once.
+local function addName(found, name)
+  if not name or name == "" then return end
+  found.names = found.names or {}
+  for _, known in ipairs(found.names) do
+    if known == name then return end
+  end
+  found.names[#found.names + 1] = name
+end
+
 -- Reads a mob's tooltip: the first unfinished objective of the player, and of a group member.
 -- In a group, a line with a member's name comes before that member's objectives.
 local function readObjectives(unit)
   local found = {}
   local data = C_TooltipInfo and C_TooltipInfo.GetUnit(unit)
   if not data or not data.lines then return found end
-  local types, own = Enum.TooltipDataLineType, true
+  local types, own, who = Enum.TooltipDataLineType, true, nil
   for _, line in ipairs(data.lines) do
     local text = line.leftText
     if type(text) ~= "string" or secret(text) then text = "" end
@@ -80,7 +90,8 @@ local function readObjectives(unit)
     elseif line.type == types.QuestTitle then
       own = true
     elseif line.type == types.QuestPlayer then
-      own = isMe(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$"))
+      who = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+      own = isMe(who)
     elseif line.type == types.QuestObjective then
       local have, need = text:match("(%d+)%s*/%s*(%d+)")
       local percent = text:match("%d+%%")
@@ -89,7 +100,12 @@ local function readObjectives(unit)
       if own then found.mineSeen = true end
       if not done then
         local count = have and (have .. "/" .. need) or percent or ""
-        if own then found.mine = found.mine or count else found.group = found.group or count end
+        if own then
+          found.mine = found.mine or count
+        else
+          found.group = found.group or count
+          addName(found, who)
+        end
       end
     end
   end
@@ -187,6 +203,25 @@ local function friendNeed(id)
   end
 end
 
+-- "Bob", or "Bob +1" when more than one group member needs the mob. Names from the tooltip are
+-- used first, then the names behind the lists that others' Quest Highlight sent.
+local function needers(id, found)
+  local names = found.names
+  if not names then
+    local list = {}
+    for guid, theirs in pairs(friends) do
+      if id and theirs[id] then
+        local ok, name = pcall(function() return (select(6, GetPlayerInfoByGUID(guid))) end)
+        if ok and type(name) == "string" and not secret(name) then addName(list, name) end
+      end
+    end
+    names = list.names
+    if names then table.sort(names) end
+  end
+  if not names then return end
+  return names[1] .. (#names > 1 and " +" .. (#names - 1) or "")
+end
+
 -- Returns "mine" or "group" for a mob to mark, and its progress such as "3/8".
 local function questUnit(unit)
   if UnitIsPlayer(unit) then return end
@@ -205,7 +240,7 @@ local function questUnit(unit)
   if mine then return "mine", found.mine end
   if QuestHighlightDB.group and IsInGroup() then
     local count = found.group or friendNeed(id)
-    if count then return "group", count end
+    if count then return "group", count, needers(id, found) end
   end
 end
 
@@ -512,12 +547,14 @@ local function onThreatList(unit)
 end
 
 -- kind: "mine", "group", or nil to hide the mark
-local function showMark(mark, kind, count)
+local function showMark(mark, kind, count, who)
   local db = QuestHighlightDB
+  local label = db.counts and count or ""
+  if who then label = label ~= "" and who .. " " .. label or who end
   for name, part in pairs(mark.parts) do
     local on
     if name == "count" then
-      on = db.counts and count and count ~= ""
+      on = label ~= ""
     else
       on = name == db.style or (name == "bang" and db.style ~= "arrows")
       -- the preview on the settings page always shows the "!"
@@ -527,7 +564,7 @@ local function showMark(mark, kind, count)
     on = kind and on and true or false
     if on then
       recolor(part, kind)
-      if name == "count" then part.text:SetText(count) end
+      if name == "count" then part.text:SetText(label) end
       if name == "count" or name == "bang" or name == "arrows" then part:SetScale(db.size) end
     end
     part:SetShown(on)
@@ -553,11 +590,11 @@ end
 local function update(unit)
   local plate = C_NamePlate.GetNamePlateForUnit(unit)
   if not plate or not plate.UnitFrame then return clear(unit) end
-  local kind, count
+  local kind, count, who
   if QuestHighlightDB.enabled and (QuestHighlightDB.dungeons ~= false or not IsInInstance()) then
     -- the game may hide unit details inside instances; skip rather than error
-    local ok, a, b = pcall(questUnit, unit)
-    if ok then kind, count = a, b end
+    local ok, a, b, c = pcall(questUnit, unit)
+    if ok then kind, count, who = a, b, c end
   end
   if not kind then return clear(unit) end
   local frame, bar, other = hostFor(plate)
@@ -569,7 +606,7 @@ local function update(unit)
   active[unit] = marks[frame]
   marks[frame].questie = questieMarks(unit)
   marks[frame].threat = onThreatList(unit)
-  showMark(marks[frame], kind, count)
+  showMark(marks[frame], kind, count, who)
   if isNew and kind == "mine" then maybeCall(marks[frame]) end
 end
 
@@ -691,6 +728,7 @@ end
 local CHANGELOG = [[
 Version 1.0.9
 - New: pick the color for mobs your group needs
+- New: see which group member needs a mob
 - Changed: clearer Questie marker setting
 - Fixed: no double sound when Questie plays its own quest complete sound
 

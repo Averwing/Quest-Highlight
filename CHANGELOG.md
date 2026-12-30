@@ -6,6 +6,7 @@
 
 ### New
 - Pick your group's color. A new "Group color" choice on the settings page sets the color for mobs your group needs and you don't. Turn on "Mark mobs my group needs (Beta)" to use it.
+- See who needs it. Mobs only your group needs now show the member's name beside the "!". If more than one member needs it, you'll see something like "Bob +1".
 
 ### Changed
 - Clearer Questie setting. It now reads "If you prefer, Questie markers instead" and is ticked unless you also want our "!".
