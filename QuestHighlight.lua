@@ -1064,6 +1064,20 @@ local function check()
     elseif line.type == Enum.TooltipDataLineType.QuestObjective then lines = lines + 1 end
   end
   print("  Quest lines on it: " .. lines .. "   Hidden lines: " .. hidden)
+  -- what each quest line says, and who we are, to see whose need a mark comes from
+  local first, last = UnitName("player")
+  print("  You are: " .. first .. (last and last ~= "" and " " .. last or ""))
+  local types = Enum.TooltipDataLineType
+  local kinds = { [types.QuestTitle or 0] = "quest", [types.QuestPlayer or 0] = "player", [types.QuestObjective or 0] = "goal" }
+  for _, line in ipairs(got and data and data.lines or {}) do
+    if not secret(line.type) and kinds[line.type] and not secret(line.leftText) then
+      local done = line.type == types.QuestObjective and not secret(line.completed) and line.completed
+      print("    " .. kinds[line.type] .. ": " .. tostring(line.leftText) .. (done and " (done)" or ""))
+    end
+  end
+  local got2, found = pcall(readObjectives, "target")
+  local names = got2 and needers(creatureOf("target"), found) or {}
+  print("  Group members who need it: " .. (#names > 0 and table.concat(names, ", ") or "none found"))
   local fine, kind = pcall(questUnit, "target")
   creatures.target = nil
   print("  Result: " .. (not fine and "error" or kind == "mine" and "yours" or kind == "group" and "your group's" or "not marked"))
