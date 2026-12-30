@@ -8,7 +8,6 @@
 - Pick your group's color. A new "Group color" choice on the settings page sets the color for mobs your group needs and you don't. Turn on "Mark mobs my group needs (Beta)" to use it.
 
 ### Changed
-- Smaller "!". Version 1.0.8 made it too big, so it's about 12% smaller now. The size slider still changes it.
 - Clearer Questie setting. It now reads "If you prefer, Questie markers instead" and is ticked unless you also want our "!".
 
 ### Fixed

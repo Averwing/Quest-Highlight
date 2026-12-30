@@ -312,7 +312,7 @@ local function createBrackets(bar)
   return part
 end
 
-local BANG = 46 -- size of the "!" at 100%
+local BANG = 52 -- size of the "!" at 100%
 
 local function createBang(frame)
   local part = createPart(frame)
@@ -691,7 +691,6 @@ end
 local CHANGELOG = [[
 Version 1.0.9
 - New: pick the color for mobs your group needs
-- Changed: smaller "!"
 - Changed: clearer Questie marker setting
 - Fixed: no double sound when Questie plays its own quest complete sound
 
