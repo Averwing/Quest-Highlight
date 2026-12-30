@@ -6,6 +6,7 @@
 
 ### New
 - Pick your group's color. A new "Group color" choice on the settings page sets the color for mobs your group needs and you don't. Turn on "Mark mobs my group needs (Beta)" to use it.
+- See who needs it. Mouse over a mob to see which group members still need it. If Questie already lists them, nothing is added.
 
 ### Changed
 - Clearer Questie setting. It now reads "If you prefer, Questie markers instead" and is ticked unless you also want our "!".

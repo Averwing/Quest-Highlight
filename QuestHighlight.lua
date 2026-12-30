@@ -65,13 +65,23 @@ local function isMe(name)
   return name == first or (last and last ~= "" and name:gsub("%-", " ") == first .. " " .. last)
 end
 
+-- The group members who need a mob, each listed once.
+local function addName(found, name)
+  if not name or name == "" then return end
+  found.names = found.names or {}
+  for _, known in ipairs(found.names) do
+    if known == name then return end
+  end
+  found.names[#found.names + 1] = name
+end
+
 -- Reads a mob's tooltip: the first unfinished objective of the player, and of a group member.
 -- In a group, a line with a member's name comes before that member's objectives.
 local function readObjectives(unit)
   local found = {}
   local data = C_TooltipInfo and C_TooltipInfo.GetUnit(unit)
   if not data or not data.lines then return found end
-  local types, own = Enum.TooltipDataLineType, true
+  local types, own, who = Enum.TooltipDataLineType, true, nil
   for _, line in ipairs(data.lines) do
     local text = line.leftText
     if type(text) ~= "string" or secret(text) then text = "" end
@@ -80,7 +90,8 @@ local function readObjectives(unit)
     elseif line.type == types.QuestTitle then
       own = true
     elseif line.type == types.QuestPlayer then
-      own = isMe(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$"))
+      who = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+      own = isMe(who)
     elseif line.type == types.QuestObjective then
       local have, need = text:match("(%d+)%s*/%s*(%d+)")
       local percent = text:match("%d+%%")
@@ -89,7 +100,12 @@ local function readObjectives(unit)
       if own then found.mineSeen = true end
       if not done then
         local count = have and (have .. "/" .. need) or percent or ""
-        if own then found.mine = found.mine or count else found.group = found.group or count end
+        if own then
+          found.mine = found.mine or count
+        else
+          found.group = found.group or count
+          addName(found, who)
+        end
       end
     end
   end
@@ -207,6 +223,56 @@ local function questUnit(unit)
     local count = found.group or friendNeed(id)
     if count then return "group", count end
   end
+end
+
+-- Names of the group members who need a mob: from its tooltip lines, and from the lists that
+-- others' Quest Highlight sent.
+local function needers(id, found)
+  local list = {}
+  for _, name in ipairs(found.names or {}) do addName(list, name) end
+  for guid, theirs in pairs(friends) do
+    if id and theirs[id] then
+      local ok, name = pcall(function() return (select(6, GetPlayerInfoByGUID(guid))) end)
+      if ok and type(name) == "string" and not secret(name) then addName(list, name) end
+    end
+  end
+  return list.names or {}
+end
+
+-- Is the name already written on the tooltip? Questie lists group members there itself.
+local function onTooltip(name)
+  local first = name:match("^[^%s%-]+")
+  for i = 1, GameTooltip:NumLines() do
+    local line = _G["GameTooltipTextLeft" .. i]
+    local text = line and line:GetText()
+    if type(text) == "string" and not secret(text) and text:find(first, 1, true) then return true end
+  end
+end
+
+-- Mousing over a mob says who in the group needs it.
+local function addNeeders()
+  local db = QuestHighlightDB
+  if not (db and db.enabled and db.group and IsInGroup() and GameTooltip:IsShown()) then return end
+  if not UnitExists("mouseover") or UnitIsPlayer("mouseover") then return end
+  local found = readObjectives("mouseover")
+  creatures.mouseover = nil
+  local id = creatureOf("mouseover")
+  local names = {}
+  for _, name in ipairs(needers(id, found)) do
+    if not onTooltip(name) then names[#names + 1] = name end
+  end
+  if #names == 0 then return end
+  local count = #names == 1 and (found.group or friendNeed(id))
+  GameTooltip:AddLine("Needed by " .. table.concat(names, ", ") .. (count and count ~= "" and " - " .. count or ""), 1, 0.82, 0)
+  GameTooltip:Show()
+end
+
+local function hookTooltip()
+  if not (TooltipDataProcessor and Enum.TooltipDataType) then return end
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip)
+    -- a moment later, so lines other add-ons put there can be seen
+    if tooltip == GameTooltip then C_Timer.After(0, function() pcall(addNeeders) end) end
+  end)
 end
 
 -- Our own highlight designs. The pictures in Art are grey so they can take any color.
@@ -691,6 +757,7 @@ end
 local CHANGELOG = [[
 Version 1.0.9
 - New: pick the color for mobs your group needs
+- New: mouse over a mob to see who needs it
 - Changed: clearer Questie marker setting
 - Fixed: no double sound when Questie plays its own quest complete sound
 
@@ -917,6 +984,7 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
     end
     C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
     hookBags()
+    hookTooltip()
     buildPanel()
     updateButton()
   elseif not QuestHighlightDB then
