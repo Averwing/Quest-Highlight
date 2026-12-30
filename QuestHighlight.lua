@@ -598,6 +598,7 @@ local function showMark(mark, kind, count)
     end
     part:SetShown(on)
   end
+  mark.kind = kind
   if not kind then hideBubble(mark) end
 end
 
@@ -1078,6 +1079,24 @@ local function check()
   local got2, found = pcall(readObjectives, "target")
   local names = got2 and needers(creatureOf("target"), found) or {}
   print("  Group members who need it: " .. (#names > 0 and table.concat(names, ", ") or "none found"))
+  -- what is really drawn, to catch a "!" that stays when it shouldn't
+  local names = { mine = "yours", group = "your group's" }
+  for i = 1, 40 do
+    local unit = "nameplate" .. i
+    local same = UnitIsUnit and UnitIsUnit(unit, "target")
+    if not secret(same) and same then
+      local mark = active[unit]
+      local read, now = pcall(questUnit, unit)
+      print("  Drawn on its nameplate: " .. (mark and names[mark.kind] or "nothing")
+        .. "   Reading the nameplate now: " .. (not read and "error" or names[now] or "not marked"))
+    end
+  end
+  local used, left = {}, 0
+  for _, mark in pairs(active) do used[mark] = true end
+  for _, mark in pairs(marks) do
+    if not used[mark] and mark.kind then left = left + 1 end
+  end
+  print("  Leftover marks: " .. left)
   local fine, kind = pcall(questUnit, "target")
   creatures.target = nil
   print("  Result: " .. (not fine and "error" or kind == "mine" and "yours" or kind == "group" and "your group's" or "not marked"))
