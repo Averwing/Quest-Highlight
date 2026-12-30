@@ -7,6 +7,9 @@
 ### New
 - Pick your group's color. A new "Group color" choice on the settings page sets the color for mobs your group needs and you don't. Turn on "Mark mobs my group needs (Beta)" to use it.
 
+### Changed
+- Smaller "!". Version 1.0.8 made it too big, so it's about 12% smaller now. The size slider still changes it.
+
 ### Known limits
 - One color covers the whole group.
 - If you pick the same color as your own, a different one is used so you can tell them apart.

@@ -312,7 +312,7 @@ local function createBrackets(bar)
   return part
 end
 
-local BANG = 52 -- size of the "!" at 100%
+local BANG = 46 -- size of the "!" at 100%
 
 local function createBang(frame)
   local part = createPart(frame)
@@ -685,6 +685,7 @@ end
 local CHANGELOG = [[
 Version 1.0.9
 - New: pick the color for mobs your group needs
+- Changed: smaller "!"
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
