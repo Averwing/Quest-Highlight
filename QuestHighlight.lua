@@ -868,6 +868,7 @@ local function buildPanel()
   dropdown(152, "Color", "color", COLORS)
   dropdown(288, "Group color", "groupColor", GROUP_COLORS)
 
+  text("GameFontHighlightSmall", 18, -264, "Group color: some quests may not show, mostly in dungeons, because the game hides their details.")
   text("GameFontNormal", 442, -212, "Size")
   local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
   slider:SetPoint("TOPLEFT", 440, -233)
