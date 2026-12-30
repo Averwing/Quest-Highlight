@@ -219,9 +219,17 @@ local COLORS = {
 local CALLS = { "Over here!", "Hey, over here!", "Looking for me?" }
 local CALL_SECONDS, CALL_GAP = 3, 20 -- how long a bubble stays, and the least time between two
 
+local GROUP_COLORS = { { "auto", "Automatic" } }
+for _, c in ipairs(COLORS) do GROUP_COLORS[#GROUP_COLORS + 1] = c end
+
 local function currentColor(kind)
   local key = QuestHighlightDB.color
-  if kind == "group" then key = key == "blue" and "gold" or "blue" end -- always differs from the player's own
+  if kind == "group" then
+    local chosen = QuestHighlightDB.groupColor
+    -- the group's color always differs from the player's own
+    if chosen and chosen ~= "auto" and chosen ~= key then key = chosen
+    else key = key == "blue" and "gold" or "blue" end
+  end
   for _, c in ipairs(COLORS) do
     if c[1] == key then return c end
   end
@@ -675,10 +683,8 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
-Version 1.0.8
-- Changed: bigger "!" with a new look
-- Changed: the glow makes way for threat highlights
-- Fixed: our "!" now stays on mobs that Questie doesn't mark
+Version 1.0.9
+- New: pick the color for mobs your group needs
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
@@ -778,6 +784,7 @@ local function buildPanel()
   end
   dropdown(16, "Style", "style", STYLES)
   dropdown(152, "Color", "color", COLORS)
+  dropdown(440, "Group color", "groupColor", GROUP_COLORS)
 
   text("GameFontNormal", 292, -212, "Size")
   local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
@@ -890,7 +897,7 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
     local db = QuestHighlightDB
     db.applied = db.applied or {}
     local defaults = {
-      style = "glow", color = "gold", size = 1, minimapAngle = 200,
+      style = "glow", color = "gold", groupColor = "auto", size = 1, minimapAngle = 200,
       bags = true, counts = true, minimap = true, doneText = true, doneSound = true, -- callouts and group start off
     }
     for key, value in pairs(defaults) do

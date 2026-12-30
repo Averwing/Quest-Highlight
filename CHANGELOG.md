@@ -1,5 +1,16 @@
 # Quest Highlight - Changelog
 
+## v1.0.9
+
+**Release name:** Quest Highlight v1.0.9
+
+### New
+- Pick your group's color. A new "Group color" choice on the settings page sets the color for mobs your group needs and you don't. Turn on "Mark mobs my group needs (Beta)" to use it.
+
+### Known limits
+- One color covers the whole group.
+- If you pick the same color as your own, a different one is used so you can tell them apart.
+
 ## v1.0.8
 
 **Release name:** Quest Highlight v1.0.8
