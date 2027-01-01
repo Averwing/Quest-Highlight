@@ -419,14 +419,14 @@ end
 
 local function createBubble(frame)
   local bubble = CreateFrame("Frame", nil, frame)
-  bubble:SetSize(112, 56)
+  bubble:SetSize(128, 64)
   bubble:Hide()
   local back = bubble:CreateTexture(nil, "ARTWORK")
   back:SetTexture(ART .. "bubble")
   back:SetAllPoints(bubble)
-  bubble.text = bubble:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  bubble.text:SetPoint("CENTER", bubble, "CENTER", 0, 7)
-  bubble.text:SetTextColor(0.1, 0.1, 0.1)
+  bubble.text = bubble:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  bubble.text:SetPoint("CENTER", bubble, "CENTER", 0, 8)
+  bubble.text:SetTextColor(0, 0, 0)
   bubble.text:SetShadowColor(0, 0, 0, 0)
   return bubble
 end
@@ -496,10 +496,12 @@ local function bringForward(part)
 end
 
 -- Attach to a frame inside the nameplate, never to the nameplate itself: Forever raises errors for that.
-local function createMark(frame)
-  return { frame = frame, parts = {
-    bang = bringForward(createBang(frame)), arrows = bringForward(createArrows(frame)),
-    count = bringForward(createCount(frame)),
+-- preview: the pretend mob on the settings page. Its pictures must stay at the window's own level,
+-- because the level used on nameplates is behind the window.
+local function createMark(frame, preview)
+  local raise = preview and function(part) return part end or bringForward
+  return { frame = frame, preview = preview, parts = {
+    bang = raise(createBang(frame)), arrows = raise(createArrows(frame)), count = raise(createCount(frame)),
   }, bars = {} }
 end
 
@@ -527,10 +529,26 @@ local function place(mark, other)
   if other then top, lift = mark.bar or mark.frame, 16 end
   if mark.top == top and mark.lift == lift then return end
   mark.top, mark.lift = top, lift
-  for name, x in pairs({ bang = 0, arrows = 0, count = 18 }) do
-    local part = mark.parts[name]
-    part:ClearAllPoints()
-    part:SetPoint(name == "count" and "BOTTOMLEFT" or "BOTTOM", top, "TOP", x, name == "count" and lift + 8 or lift)
+  for _, name in ipairs({ "bang", "arrows" }) do
+    mark.parts[name]:ClearAllPoints()
+    mark.parts[name]:SetPoint("BOTTOM", top, "TOP", 0, lift)
+  end
+  mark.countAlone = nil -- placeCount puts it back
+end
+
+-- The kill count sits beside the "!" or arrows, or in the middle when neither is shown.
+local function placeCount(mark, alone)
+  if mark.countAlone == alone then return end
+  mark.countAlone = alone
+  local part, top, lift = mark.parts.count, mark.top or mark.frame, mark.lift or 2
+  part:ClearAllPoints()
+  part.text:ClearAllPoints()
+  if alone then
+    part:SetPoint("BOTTOM", top, "TOP", 0, lift)
+    part.text:SetPoint("CENTER", part, "CENTER", 0, 0)
+  else
+    part:SetPoint("BOTTOMLEFT", top, "TOP", 18, lift + 8)
+    part.text:SetPoint("LEFT", part, "LEFT", 0, 0)
   end
 end
 
@@ -599,6 +617,7 @@ local function showMark(mark, kind, count)
     end
     part:SetShown(on)
   end
+  if kind then placeCount(mark, not (mark.parts.bang:IsShown() or mark.parts.arrows:IsShown())) end
   mark.kind = kind
   if not kind then hideBubble(mark) end
 end
@@ -677,6 +696,256 @@ local function updateBags()
   end
 end
 
+-- Glimmer the firefly. Each picture in Art holds her four poses. Her tail is a separate white picture,
+-- so it can glow in the player's highlight color.
+local POSES = { point = 0, cheer = 1, wave = 2, sleep = 3 }
+local LINES = {
+  done = { "We make a great team!", "I lit it, you hit it!", "Another one glows in the books!", "High four! Wait, let me count my hands." },
+  poke = { "Ooh! That one! Right there!", "Hee hee! That tickles my tail.", "I never lose my keys. I AM the light.",
+    "Pick a color! I look good in all of them.", "Quest mobs can't hide from me. I've tried to let them.",
+    "My satchel? Snacks. And one quest. Mostly snacks.", "A bee once asked for directions. I said, follow me!",
+    "If it glows, it goes!" },
+  asleep = { "Zzz... five more minutes...", "Zzz... lights out... zzz...", "Zzz... wake me when there's a quest..." },
+  hello = { "Hi! I'm Glimmer. I light up the mobs you need for your quests!" },
+}
+local HOLIDAYS = {
+  { key = "newyear", name = "New Year", art = "NewYear",
+    hello = { "Happy New Year! I stayed lit until midnight!", "New year, new quests! Happy New Year!" },
+    done = { "First of many this year!", "Three... two... one... DONE!" },
+    poke = { "My resolution? Glow more.", "I was the one who dropped the ball. Sorry!", "Confetti in my wings. Worth it." } },
+  { key = "winter", name = "Winter Veil", art = "Winter",
+    hello = { "Merry Winter Veil! I'm helping with the lights.", "Happy holidays! May your days be bright!" },
+    done = { "Wrapped up with a bow!", "That one goes on the nice list!" },
+    poke = { "Red nose? I have a whole glowing tail.", "I'm not a tree light! Well, maybe just tonight.", "Cocoa! Careful, my wings fog up." } },
+  { key = "lunar", name = "Lunar New Year", art = "Lunar",
+    hello = { "Happy Lunar New Year! It's the Year of the %s!", "Gong xi fa cai! Wishing you good fortune!", "Gung hay fat choy! The lanterns are my cousins." },
+    done = { "Good fortune AND good aim!", "What a lucky start!" },
+    poke = { "Lantern Festival? That's my family reunion!", "A red envelope! It's the perfect size for my satchel.", "Dumplings first. Then quests." } },
+  { key = "love", name = "Valentine's Day", art = "Hearts",
+    hello = { "Happy Valentine's Day! You light me up!", "Love is in the air. So am I!" },
+    done = { "I love it when a quest comes together!", "You stole the show. And my heart!" },
+    poke = { "Be my Valen-shine?", "My heart's all aglow. Oh wait, that's my tail.", "Roses are red, my tail's... what did you pick?" } },
+  { key = "lucky", name = "St. Patrick's Day", art = "Lucky",
+    hello = { "Happy St. Patrick's Day! Lucky you, lucky me!", "Top of the morning! Top hat, too!" },
+    done = { "Luck had nothing to do with it!", "That's gold at the end of the rainbow!" },
+    poke = { "I found a four-leaf clover. I ate it. Oops.", "Follow my light to the pot of gold!", "Don't pinch me! I'm wearing the hat." } },
+  { key = "easter", name = "Easter", art = "Easter",
+    hello = { "Happy Easter! I can light up eggs, too!", "Hoppy Easter! Do my ears look real?" },
+    done = { "Egg-cellent work!", "All the quests in one basket!" },
+    poke = { "I hid the eggs. Then I glowed next to them. Oops.", "Hop, hop, flutter, hop!", "Chocolate melts near my tail. I've learned to eat fast." } },
+  { key = "children", name = "Children's Week", art = "Beanie",
+    hello = { "It's Children's Week! My hat can fly, too!", "Happy Children's Week! Let's go on an adventure!" },
+    done = { "Gold star for you!", "Yay! Ice cream time!" },
+    poke = { "Wheee! Extra propeller!", "I'm not afraid of the dark. I'm a night light!", "Can we go again? Can we? Can we?" } },
+  { key = "summer", name = "Midsummer", art = "Flowers",
+    hello = { "Happy Midsummer! Firefly season is MY season!", "Warm nights, bright lights. Happy Midsummer!" },
+    done = { "Hot, hot, hot!", "You're on fire! In a good way!" },
+    poke = { "Please don't put me in a jar.", "A bee keeps landing on my hat.", "Shortest night of the year. I get to sleep in!" } },
+  { key = "pirate", name = "Pirates' Day", art = "Pirate",
+    hello = { "Ahoy! Captain Glimmer, lighting the way!", "Arrr! Follow me tail to treasure!" },
+    done = { "That be treasure, matey!", "Another one walks the plank!" },
+    poke = { "X marks the spot. So do I!", "I be a lighthouse with wings. Arrr!", "Shiver me antennae!" } },
+  { key = "brew", name = "Brewfest", art = "Brewer",
+    hello = { "Happy Brewfest! Cheers from me!", "Happy Brewfest! I brought root beer!" },
+    done = { "A toast to you!", "Cheers! Quest's on the house!" },
+    poke = { "I only wobble because I'm flying.", "This feather isn't from Zippy. I asked!", "One root beer, extra fizz!" } },
+  { key = "hallow", name = "Hallow's End", art = "Witch",
+    hello = { "Happy Hallow's End! Boo! Did I scare you?", "Trick or treat! I brought my own lantern!" },
+    done = { "Frightfully good work!", "You were spook-tacular!" },
+    poke = { "I don't need a broom. I've got wings!", "Something's glowing behind me! Oh. It's me.", "Pumpkins and I have the same job tonight." } },
+  { key = "harvest", name = "Pilgrim's Bounty", art = "Harvest",
+    hello = { "Happy Thanksgiving! I'm thankful for you!", "Happy Pilgrim's Bounty! Save me some pie!" },
+    done = { "That deserves seconds!", "I'm thankful we got that one done!" },
+    poke = { "It's a pumpkin. On my head. Fashion!", "I ate so much I can hardly fly.", "Pie is a quest item. Trust me." } },
+}
+local byKey = {}
+for _, h in ipairs(HOLIDAYS) do byKey[h.key] = h end
+
+-- First day of the Lunar New Year, as month * 100 + day.
+local LUNAR = { [2027] = 206, [2028] = 126, [2029] = 213, [2030] = 203, [2031] = 123, [2032] = 211, [2033] = 131,
+  [2034] = 219, [2035] = 208, [2036] = 128, [2037] = 215, [2038] = 204, [2039] = 124, [2040] = 212 }
+local ANIMALS = { "Rat", "Ox", "Tiger", "Rabbit", "Dragon", "Snake", "Horse", "Goat", "Monkey", "Rooster", "Dog", "Pig" }
+
+local function noon(y, m, d) return time({ year = y, month = m, day = d, hour = 12 }) end
+local function yearDay(y, m, d) return tonumber(date("%j", noon(y, m, d))) end
+local function weekday(y, m, d) return tonumber(date("%w", noon(y, m, d))) end -- 0 is Sunday
+local function easterDay(y)
+  local f = math.floor
+  local a, b, c = y % 19, f(y / 100), y % 100
+  local h = (19 * a + b - f(b / 4) - f((b - f((b + 8) / 25) + 1) / 3) + 15) % 30
+  local l = (32 + 2 * (b % 4) + 2 * f(c / 4) - h - c % 4) % 7
+  local n = h + l - 7 * f((a + 11 * h + 22 * l) / 451) + 114
+  return yearDay(y, f(n / 31), n % 31 + 1)
+end
+
+-- The holiday on a date, or nil. Where two meet, the first one here wins.
+local function holidayOn(y, m, d)
+  local md, day = m * 100 + d, yearDay(y, m, d)
+  if md == 1231 or md <= 102 then return byKey.newyear end
+  if md >= 1215 then return byKey.winter end
+  local moon = LUNAR[y] and yearDay(y, math.floor(LUNAR[y] / 100), LUNAR[y] % 100)
+  if moon and (day == moon - 1 or day == moon) then return byKey.lunar end
+  if md >= 212 and md <= 214 then return byKey.love end
+  if moon and day > moon and day <= moon + 14 then return byKey.lunar end
+  if md >= 315 and md <= 317 then return byKey.lucky end
+  local egg = easterDay(y)
+  if day >= egg - 2 and day <= egg + 1 then return byKey.easter end
+  if md >= 501 and md <= 507 then return byKey.children end
+  if md >= 621 and md <= 704 then return byKey.summer end
+  if md == 919 then return byKey.pirate end
+  if m == 10 then -- Thanksgiving in Canada: the second Monday, with its weekend
+    local monday = 8 + (1 - weekday(y, 10, 1)) % 7
+    if d >= monday - 2 and d <= monday then return byKey.harvest end
+  end
+  if md >= 920 and md <= 1005 then return byKey.brew end
+  if md >= 1018 and md <= 1101 then return byKey.hallow end
+  if m == 11 then -- and in the United States: the fourth Thursday
+    local thursday = 22 + (4 - weekday(y, 11, 1)) % 7
+    if d >= thursday - 3 and d <= thursday + 3 then return byKey.harvest end
+  end
+end
+
+local trying -- a costume being tried on with /qh costume
+local function costume()
+  if trying then return trying end
+  if not QuestHighlightDB.costumes then return end
+  return holidayOn(tonumber(date("%Y")), tonumber(date("%m")), tonumber(date("%d")))
+end
+
+local lastLine
+local function glimmerLine(about)
+  local h = costume()
+  local list = {}
+  for _, line in ipairs(h and h[about] or {}) do list[#list + 1] = line end
+  -- on a holiday she still says some of her usual things when clicked
+  if not h or about == "poke" or not h[about] then
+    for _, line in ipairs(LINES[about]) do list[#list + 1] = line end
+  end
+  local line
+  repeat line = list[math.random(#list)] until line ~= lastLine or #list == 1
+  lastLine = line
+  return (line:gsub("%%s", ANIMALS[(tonumber(date("%Y")) - 4) % 12 + 1]))
+end
+
+local glimmers = {}
+local function dressGlimmer(g)
+  local h = costume()
+  local pose = type(g.pose) == "function" and g.pose() or g.pose
+  local cell = POSES[pose]
+  local left, right, top = (cell % 2) / 2, (cell % 2) / 2 + 0.5, math.floor(cell / 2) / 2
+  if g.flip and pose ~= "sleep" then left, right = right, left end
+  g.tail:SetTexture(ART .. (h and "GlimmerTailHat" or "GlimmerTail"))
+  g.body:SetTexture(ART .. "Glimmer" .. (h and h.art or ""))
+  g.tail:SetTexCoord(left, right, top, top + 0.5)
+  g.body:SetTexCoord(left, right, top, top + 0.5)
+  local c = currentColor("mine")
+  if pose == "sleep" then g.tail:SetVertexColor(0.45, 0.43, 0.5) else g.tail:SetVertexColor(c[3], c[4], c[5]) end
+end
+
+-- pose: a name from POSES, or a function that returns one
+local function createGlimmer(parent, size, pose, flip)
+  local g = CreateFrame("Frame", nil, parent)
+  g:SetSize(size, size)
+  g.pose, g.flip = pose, flip
+  g.tail = g:CreateTexture(nil, "ARTWORK", nil, 1)
+  g.body = g:CreateTexture(nil, "ARTWORK", nil, 2)
+  g.tail:SetAllPoints(g)
+  g.body:SetAllPoints(g)
+  g:SetScript("OnShow", dressGlimmer)
+  dressGlimmer(g)
+  glimmers[#glimmers + 1] = g
+  return g
+end
+
+local function createSpeech(parent, width, height)
+  local box = CreateFrame("Frame", nil, parent)
+  box:SetSize(width, height)
+  local edge = box:CreateTexture(nil, "BACKGROUND")
+  edge:SetAllPoints(box)
+  edge:SetColorTexture(0.8, 0.62, 0.15, 1)
+  local back = box:CreateTexture(nil, "BORDER")
+  back:SetPoint("TOPLEFT", 1, -1)
+  back:SetPoint("BOTTOMRIGHT", -1, 1)
+  back:SetColorTexture(0.08, 0.07, 0.12, 1)
+  box.text = box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  box.text:SetPoint("TOPLEFT", 10, -6)
+  box.text:SetPoint("BOTTOMRIGHT", -10, 6)
+  return box
+end
+
+local helperRefresh = function() end -- set by the settings page
+local function refreshGlimmer()
+  for _, g in ipairs(glimmers) do dressGlimmer(g) end
+  helperRefresh()
+end
+
+-- Her own little window, for her first hello and for holidays.
+local toast
+local function showToast(words, seconds)
+  if not toast then
+    toast = CreateFrame("Frame", "QuestHighlightGlimmer", UIParent)
+    toast:SetSize(470, 130)
+    toast:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    toast:SetFrameStrata("HIGH")
+    toast:EnableMouse(true)
+    toast.glimmer = createGlimmer(toast, 130, "wave")
+    toast.glimmer:SetPoint("LEFT", toast, "LEFT", 0, 0)
+    toast.speech = createSpeech(toast, 330, 104)
+    toast.speech:SetPoint("LEFT", toast.glimmer, "RIGHT", 4, 0)
+    toast.speech.text:SetPoint("BOTTOMRIGHT", -10, 32)
+    local function button(x, label, click)
+      local b = CreateFrame("Button", nil, toast.speech, "UIPanelButtonTemplate")
+      b:SetSize(110, 22)
+      b:SetPoint("BOTTOM", toast.speech, "BOTTOM", x, 7)
+      b:SetText(label)
+      b:SetScript("OnClick", function() toast:Hide() if click then click() end end)
+    end
+    button(-60, "Thanks!")
+    button(60, "Settings", function() SlashCmdList.QUESTHIGHLIGHT("options") end)
+  end
+  local turn = {} -- a newer message cancels this one's timer
+  toast.turn = turn
+  toast.speech.text:SetText(words)
+  dressGlimmer(toast.glimmer)
+  toast:Show()
+  if seconds then
+    C_Timer.After(seconds, function() if toast.turn == turn then toast:Hide() end end)
+  end
+end
+
+local function glimmerHello()
+  showToast(LINES.hello[1] .. "\n\nLook for the glow and the \"!\". Pick your color and style in the settings.")
+end
+
+-- A little after login: her first hello, once ever, or a holiday wish, once a day.
+local function glimmerLogin()
+  local db = QuestHighlightDB
+  if not db.glimmer or not db.enabled or InCombatLockdown() then return end
+  local today, h = date("%Y-%m-%d"), costume()
+  if not db.metGlimmer then
+    db.metGlimmer = true
+    db.greeted = today
+    glimmerHello()
+  elseif h and db.greeted ~= today then
+    db.greeted = today
+    showToast(glimmerLine("hello"), 12)
+  end
+end
+
+-- /qh costume: the next costume each time, then back to today's own look.
+local function tryCostume()
+  local at = 0
+  for i, h in ipairs(HOLIDAYS) do if h == trying then at = i end end
+  trying = HOLIDAYS[at + 1]
+  refreshGlimmer()
+  if not trying then
+    if toast then toast:Hide() end
+    return say("that was the last costume. Glimmer is back to today's look.")
+  end
+  say(trying.name .. " costume (" .. at + 1 .. " of " .. #HOLIDAYS .. "). Type /qh costume for the next one.")
+  showToast(glimmerLine("hello"), 12)
+end
+
 -- "Job's done!" when every objective of a quest is finished.
 local WORK_COMPLETE = 558132 -- the peon's "Work complete", already in the game
 local LOGIN_QUIET = 10 -- quest details load in after login; don't announce old news
@@ -693,6 +962,10 @@ local function showBanner(titles)
     head:SetText("Job's done!")
     banner.titles = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
     banner.titles:SetPoint("TOP", head, "BOTTOM", 0, -6)
+    banner.glimmer = createGlimmer(banner, 100, "cheer")
+    banner.glimmer:SetPoint("RIGHT", head, "LEFT", -6, 0)
+    banner.line = banner:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    banner.line:SetPoint("TOP", banner.titles, "BOTTOM", 0, -6)
     banner.fade = banner:CreateAnimationGroup()
     local fade = banner.fade:CreateAnimation("Alpha")
     fade:SetFromAlpha(1)
@@ -702,6 +975,8 @@ local function showBanner(titles)
     banner.fade:SetScript("OnFinished", function() banner:Hide() end)
   end
   banner.titles:SetText(titles)
+  banner.glimmer:SetShown(QuestHighlightDB.glimmer)
+  banner.line:SetText(QuestHighlightDB.glimmer and glimmerLine("done") or "")
   banner.fade:Stop()
   banner:Show()
   banner.fade:Play()
@@ -757,12 +1032,12 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
-Version 1.0.9
-- New: pick the color for mobs your group needs
-- New: mouse over a mob to see who needs it
-- Changed: clearer Questie marker setting
-- Fixed: no double sound when Questie plays its own quest complete sound
-- Fixed: no doubtful marks when the game hides quest details
+Version 1.1.0
+- New: meet Glimmer the firefly! Her tail glows in your color
+- New: she dresses up and has her own words for 12 holidays
+- Changed: bigger, darker words in the speech bubbles
+- Changed: the kill count is centered when there's no "!" beside it
+- Fixed: the preview on this page no longer hides behind the window
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
@@ -770,7 +1045,7 @@ Older versions are listed in CHANGELOG.md in the addon folder.]]
 local function createPreview(panel)
   local frame = CreateFrame("Frame", nil, panel)
   frame:SetSize(120, 30)
-  frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 450, -285)
+  frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 450, -430) -- leaves room above for the biggest size and its speech bubble
   local bar = CreateFrame("Frame", nil, frame)
   bar:SetSize(120, 11)
   bar:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0)
@@ -780,8 +1055,7 @@ local function createPreview(panel)
   local name = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   name:SetPoint("BOTTOM", bar, "TOP", 0, 5)
   name:SetText("Quest mob")
-  local mark = createMark(frame)
-  mark.preview = true
+  local mark = createMark(frame, true)
   useBar(mark, bar)
   return mark
 end
@@ -790,10 +1064,10 @@ local refreshPanel, openPanel = function() end, function() end
 local updateButton
 local function buildPanel()
   local panel = CreateFrame("Frame")
-  local function text(font, x, y, value)
+  local function text(font, x, y, value, width)
     local t = panel:CreateFontString(nil, "ARTWORK", font)
     t:SetPoint("TOPLEFT", x, y)
-    t:SetWidth(560)
+    t:SetWidth(width or 560)
     t:SetJustifyH("LEFT")
     t:SetText(value)
   end
@@ -805,6 +1079,7 @@ local function buildPanel()
   local function refresh()
     for b, get in pairs(boxes) do b:SetChecked(get()) end
     showMark(preview, "mine", "3/8")
+    refreshGlimmer()
   end
   refreshPanel = refresh
   local function changed()
@@ -816,6 +1091,7 @@ local function buildPanel()
   local function box(x, y, label, get, onClick)
     local b = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     b:SetPoint("TOPLEFT", x, y)
+    b:SetSize(27, 27)
     local t = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     t:SetPoint("LEFT", b, "RIGHT", 4, 0)
     t:SetText(label)
@@ -829,28 +1105,30 @@ local function buildPanel()
       if after then after(QuestHighlightDB[key]) end
     end)
   end
-  box(14, -46, "Enable Quest Highlight", function() return QuestHighlightDB.enabled end,
+  box(14, -44, "Enable Quest Highlight", function() return QuestHighlightDB.enabled end,
     function() SlashCmdList.QUESTHIGHLIGHT("") end)
-  box(14, -76, "Mark mobs in dungeons and raids", function() return QuestHighlightDB.dungeons ~= false end,
+  box(14, -71, "Mark mobs in dungeons and raids", function() return QuestHighlightDB.dungeons ~= false end,
     function() SlashCmdList.QUESTHIGHLIGHT("dungeon") end)
-  option(14, -106, "Show progress, like 3/8", "counts")
-  option(14, -136, "Mark mobs my group needs (Beta)", "group")
-  option(14, -166, "Glow on quest items in bags", "bags")
-  option(310, -46, "Minimap button", "minimap", function() updateButton() end)
-  option(310, -76, "Show \"Job's done!\" for finished quests", "doneText", function(on)
+  option(14, -98, "Show progress, like 3/8", "counts")
+  option(14, -125, "Mark mobs my group needs (Beta)", "group")
+  option(14, -152, "Glow on quest items in bags", "bags")
+  option(310, -44, "Minimap button", "minimap", function() updateButton() end)
+  option(310, -71, "Show \"Job's done!\" for finished quests", "doneText", function(on)
     if on then showBanner("Your quest's name") end
   end)
-  option(310, -106, "Play a sound for finished quests", "doneSound", function(on)
+  option(310, -98, "Play a sound for finished quests", "doneSound", function(on)
     if on then PlaySoundFile(WORK_COMPLETE, "Master") end
   end)
-  box(310, -166, "If you prefer, Questie markers instead", function() return not QuestHighlightDB.bangWithQuestie end,
+  box(310, -152, "If you prefer, Questie markers instead", function() return not QuestHighlightDB.bangWithQuestie end,
     function()
       QuestHighlightDB.bangWithQuestie = not QuestHighlightDB.bangWithQuestie
       changed()
     end)
-  option(310, -136, "Quest mobs call out \"Over here!\"", "callouts", function(on)
+  option(310, -125, "Quest mobs call out \"Over here!\"", "callouts", function(on)
     if on then sayBubble(preview, CALLS[1]) else hideBubble(preview) end
   end)
+  option(14, -179, "Show Glimmer the firefly", "glimmer", function() refreshGlimmer() end)
+  option(310, -179, "Glimmer dresses up for holidays", "costumes", function() refreshGlimmer() end)
 
   local function dropdown(x, label, key, choices)
     text("GameFontNormal", x + 2, -212, label)
@@ -868,7 +1146,7 @@ local function buildPanel()
   dropdown(152, "Color", "color", COLORS)
   dropdown(288, "Group color", "groupColor", GROUP_COLORS)
 
-  text("GameFontHighlightSmall", 18, -264, "Group color: some quests may not show, mostly in dungeons, because the game hides their details.")
+  text("GameFontHighlightSmall", 18, -264, "Group color: some quests may not show, mostly in dungeons, because the game hides their details.", 410)
   text("GameFontNormal", 442, -212, "Size")
   local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
   slider:SetPoint("TOPLEFT", 440, -233)
@@ -883,9 +1161,25 @@ local function buildPanel()
   end)
 
   text("GameFontNormal", 16, -300, "What's new")
-  text("GameFontHighlight", 16, -322, CHANGELOG)
+  text("GameFontHighlight", 16, -322, CHANGELOG, 410) -- the preview sits to its right
 
-  panel:SetScript("OnShow", refresh)
+  -- Glimmer points at the preview. Click her and she talks.
+  local helper = CreateFrame("Button", nil, panel)
+  helper:SetSize(110, 110)
+  helper:SetPoint("TOPLEFT", 325, -462)
+  local glimmer = createGlimmer(helper, 110, function() return QuestHighlightDB.enabled and "point" or "sleep" end, true)
+  glimmer:SetPoint("CENTER", helper, "CENTER", 0, 0)
+  local speech = createSpeech(helper, 296, 52)
+  speech:SetPoint("RIGHT", helper, "LEFT", -6, 0)
+  local function talk() speech.text:SetText(glimmerLine(QuestHighlightDB.enabled and "poke" or "asleep")) end
+  helper:SetScript("OnClick", talk)
+  helperRefresh = function()
+    helper:SetShown(QuestHighlightDB.glimmer and true or false)
+    if helper.on ~= QuestHighlightDB.enabled or helper.wearing ~= costume() then talk() end
+    helper.on, helper.wearing = QuestHighlightDB.enabled, costume()
+  end
+
+  panel:SetScript("OnShow", function() talk() refresh() end)
   local category = Settings.RegisterCanvasLayoutCategory(panel, "Quest Highlight")
   Settings.RegisterAddOnCategory(category)
   openPanel = function()
@@ -980,7 +1274,7 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
     local db = QuestHighlightDB
     db.applied = db.applied or {}
     local defaults = {
-      style = "glow", color = "gold", groupColor = "auto", size = 1, minimapAngle = 200,
+      style = "glow", color = "gold", groupColor = "auto", size = 1, minimapAngle = 200, glimmer = true, costumes = true,
       bags = true, counts = true, minimap = true, doneText = true, doneSound = true, -- callouts and group start off
     }
     for key, value in pairs(defaults) do
@@ -1022,7 +1316,10 @@ f:SetScript("OnEvent", function(_, event, arg, arg2)
     queueUpdateAll()
   elseif event == "PLAYER_ENTERING_WORLD" then
     -- only at login or /reload, so changes made while playing are respected
-    if arg or arg2 then applySettings() end
+    if arg or arg2 then
+      applySettings()
+      C_Timer.After(8, glimmerLogin)
+    end
     quietUntil = GetTime() + LOGIN_QUIET
     groupChanged()
     if IsInGroup() and (arg or arg2) then -- after a /reload the others' lists are gone here: ask again
@@ -1122,6 +1419,8 @@ SlashCmdList.QUESTHIGHLIGHT = function(msg)
     return
   end
   if (msg or ""):lower():match("^%s*options?%s*$") then return openPanel() end
+  if (msg or ""):lower():match("^%s*costumes?%s*$") then return tryCostume() end
+  if (msg or ""):lower():match("^%s*glimmer%s*$") then return glimmerHello() end
   if InCombatLockdown() then say("try again after combat.") return end
   QuestHighlightDB.enabled = not QuestHighlightDB.enabled
   if QuestHighlightDB.enabled then applySettings() else restoreSettings() end

@@ -1,5 +1,22 @@
 # Quest Highlight - Changelog
 
+## v1.1.0
+
+**Release name:** Quest Highlight v1.1.0
+
+### New
+- Meet Glimmer the firefly. She's the new face of Quest Highlight, and her tail glows in the highlight color you pick. She says hello the first time you log in, points at the preview on the settings page, cheers when a job's done and naps when the addon is off. Click her on the settings page and she'll talk to you.
+- Holiday costumes. Glimmer has 12 costumes and her own words for each one: New Year, Winter Veil, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Children's Week, Midsummer, Pirates' Day, Brewfest, Hallow's End and Pilgrim's Bounty (Thanksgiving in both Canada and the United States). Once a day during a holiday, she wishes you a happy one.
+- Your choice. "Show Glimmer the firefly" and "Glimmer dresses up for holidays" on the settings page turn her or her costumes off.
+- New commands. /qh costume tries on the next costume, and /qh glimmer shows her hello again.
+
+### Changed
+- Kill count in the middle. When there is no "!" or arrows beside it, such as when Questie marks the mob, the count now sits in the center above the mob.
+- Easier to read speech bubbles. The words quest mobs call out are bigger and black, in a slightly larger bubble.
+
+### Fixed
+- Preview on the settings page. The "!", arrows and kill count were drawn behind the settings window, so they looked dark and sat under the words. They now show in front, in full color, in their own spot to the right of "What's new".
+
 ## v1.0.9
 
 **Release name:** Quest Highlight v1.0.9
