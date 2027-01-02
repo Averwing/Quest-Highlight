@@ -1,5 +1,12 @@
 # Quest Highlight - Changelog
 
+## v1.1.2
+
+**Release name:** Quest Highlight v1.1.2
+
+### Fixed
+- Glimmer covering words. On the "Job's done!" message she could sit on top of a long quest name. She now floats above the words, and very long names wrap onto a second line.
+
 ## v1.1.1
 
 **Release name:** Quest Highlight v1.1.1

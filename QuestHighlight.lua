@@ -974,14 +974,15 @@ local function showBanner(titles)
   if not banner then
     banner = CreateFrame("Frame", nil, UIParent)
     banner:SetSize(600, 70)
-    banner:SetPoint("TOP", UIParent, "TOP", 0, -180)
+    banner:SetPoint("TOP", UIParent, "TOP", 0, -205)
     local head = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     head:SetPoint("TOP", banner, "TOP", 0, 0)
     head:SetText("Job's done!")
     banner.titles = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
     banner.titles:SetPoint("TOP", head, "BOTTOM", 0, -6)
+    banner.titles:SetWidth(560) -- very long names wrap onto a second line
     banner.glimmer = createGlimmer(banner, 100, "cheer")
-    banner.glimmer:SetPoint("RIGHT", head, "LEFT", -6, 0)
+    banner.glimmer:SetPoint("BOTTOM", head, "TOP", 0, 4) -- above the words, so she never covers them
     banner.line = banner:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     banner.line:SetPoint("TOP", banner.titles, "BOTTOM", 0, -6)
     banner.fade = banner:CreateAnimationGroup()
@@ -1050,6 +1051,9 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
+Version 1.1.2
+- Fixed: Glimmer no longer covers the words when a job's done
+
 Version 1.1.1
 - New: Glimmer's hello is now a short tour of what the addon does
 - Type /qh glimmer to see it again
