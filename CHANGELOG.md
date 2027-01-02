@@ -1,5 +1,13 @@
 # Quest Highlight - Changelog
 
+## v1.1.1
+
+**Release name:** Quest Highlight v1.1.1
+
+### New
+- A short tour from Glimmer. Her first hello now has three quick pages: quest mobs, quest objects and items, and the minimap button and group marks. Click Next to go on or Skip to close it.
+- See it any time. If you've already met her, type /qh glimmer to take the tour.
+
 ## v1.1.0
 
 **Release name:** Quest Highlight v1.1.0

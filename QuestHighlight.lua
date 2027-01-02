@@ -880,8 +880,11 @@ local function refreshGlimmer()
 end
 
 -- Her own little window, for her first hello and for holidays.
+-- left and right are the two buttons: { label, what to do }; without them it's Thanks! and Settings.
 local toast
-local function showToast(words, seconds)
+local THANKS = { "Thanks!" }
+local SETTINGS_BUTTON = { "Settings", function() SlashCmdList.QUESTHIGHLIGHT("options") end }
+local function showToast(words, seconds, pose, left, right)
   if not toast then
     toast = CreateFrame("Frame", "QuestHighlightGlimmer", UIParent)
     toast:SetSize(470, 130)
@@ -890,19 +893,25 @@ local function showToast(words, seconds)
     toast:EnableMouse(true)
     toast.glimmer = createGlimmer(toast, 130, "wave")
     toast.glimmer:SetPoint("LEFT", toast, "LEFT", 0, 0)
-    toast.speech = createSpeech(toast, 330, 104)
+    toast.speech = createSpeech(toast, 330, 116)
     toast.speech:SetPoint("LEFT", toast.glimmer, "RIGHT", 4, 0)
     toast.speech.text:SetPoint("BOTTOMRIGHT", -10, 32)
-    local function button(x, label, click)
+    local function button(x)
       local b = CreateFrame("Button", nil, toast.speech, "UIPanelButtonTemplate")
       b:SetSize(110, 22)
       b:SetPoint("BOTTOM", toast.speech, "BOTTOM", x, 7)
-      b:SetText(label)
-      b:SetScript("OnClick", function() toast:Hide() if click then click() end end)
+      b:SetScript("OnClick", function() toast:Hide() if b.click then b.click() end end)
+      return b
     end
-    button(-60, "Thanks!")
-    button(60, "Settings", function() SlashCmdList.QUESTHIGHLIGHT("options") end)
+    toast.left, toast.right = button(-60), button(60)
   end
+  left, right = left or THANKS, right or SETTINGS_BUTTON
+  toast.left:SetText(left[1])
+  toast.left.click = left[2]
+  toast.right:SetText(right[1])
+  toast.right.click = right[2]
+  toast.glimmer.pose = pose or "wave"
+  toast.glimmer.flip = pose == "point" -- towards her words
   local turn = {} -- a newer message cancels this one's timer
   toast.turn = turn
   toast.speech.text:SetText(words)
@@ -913,8 +922,17 @@ local function showToast(words, seconds)
   end
 end
 
-local function glimmerHello()
-  showToast(LINES.hello[1] .. "\n\nLook for the glow and the \"!\". Pick your color and style in the settings.")
+-- Her first hello: a short tour, one thing at a time.
+local TOUR = {
+  { "wave", LINES.hello[1] .. "\n\nLook for the glow and the \"!\"." },
+  { "point", "Quest objects sparkle on the ground, and quest items glow in your bags.\n\nWhen you finish a quest, I'll cheer!" },
+  { "cheer", "Left-click my minimap button for colors and styles. Right-click it to turn the highlights on or off.\n\nIn a group? You can mark their mobs too!" },
+}
+local function glimmerHello(page)
+  page = page or 1
+  local pose, words = TOUR[page][1], TOUR[page][2]
+  if page == #TOUR then return showToast(words, nil, pose) end
+  showToast(words, nil, pose, { "Skip" }, { "Next (" .. page .. "/" .. #TOUR .. ")", function() glimmerHello(page + 1) end })
 end
 
 -- A little after login: her first hello, once ever, or a holiday wish, once a day.
@@ -1032,12 +1050,9 @@ local function queueUpdateAll()
 end
 
 local CHANGELOG = [[
-Version 1.1.0
-- New: meet Glimmer the firefly! Her tail glows in your color
-- New: she dresses up and has her own words for 12 holidays
-- Changed: bigger, darker words in the speech bubbles
-- Changed: the kill count is centered when there's no "!" beside it
-- Fixed: the preview on this page no longer hides behind the window
+Version 1.1.1
+- New: Glimmer's hello is now a short tour of what the addon does
+- Type /qh glimmer to see it again
 
 Older versions are listed in CHANGELOG.md in the addon folder.]]
 
